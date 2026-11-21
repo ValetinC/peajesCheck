@@ -1,0 +1,49 @@
+from pathlib import Path
+
+
+PROVEEDORES = {
+    "AUSA": ("AUSA", "IMPORTE AUSA", "TARJETA AUSA"),
+    "AUTOPISTAS DEL OESTE": ("DEL OESTE", "IMPORTE DEL OESTE", "TARJETA DEL OESTE"),
+    "AUBASA": ("AUBASA", "IMPORTE AUBASA", "TARJETA AUBASA"),
+    "CEAMSE": ("CEAMSE", "IMPORTE CEAMSE", "TARJETA CEAMSE"),
+    "AUTOPISTAS DEL SOL": ("DEL SOL", "IMPORTE DEL SOL", "TARJETA DEL SOL"),
+    "AUTOPISTAS URBANAS": ("TELEPEAJE", "IMPORTE TELEPEAJE", "TARJETA TELEPEAJE"),
+}
+
+MESES = (
+    "ENERO",
+    "FEBRERO",
+    "MARZO",
+    "ABRIL",
+    "MAYO",
+    "JUNIO",
+    "JULIO",
+    "AGOSTO",
+    "SEPTIEMBRE",
+    "OCTUBRE",
+    "NOVIEMBRE",
+    "DICIEMBRE",
+)
+
+DIRECTORIO_PROYECTO = Path(__file__).resolve().parent.parent
+
+FILAS_ENCABEZADO = {
+    "AUSA": 18,
+    "DEL OESTE": 18,
+    "AUBASA": 18,
+    "CEAMSE": 18,
+    "DEL SOL": 18,
+    "CORREDORES VIALES": 18,
+    "TELEPEAJE": 18,
+    "DE LAS SIERRAS": 17,
+    "SANTA FE": 17,
+}
+
+COLUMNAS_PROVEEDOR = {
+    "AUSA": (2, 4, 5, 14, 15),
+    "DEL OESTE": (2, 4, 5, 10, 11),
+    "AUBASA": (2, 4, 5, 11, 12),
+    "CEAMSE": (2, 4, 5, 9, 10),
+    "DEL SOL": (2, 4, 5, 9, 10),
+    "TELEPEAJE": (2, 4, 5, 9, 10),
+}

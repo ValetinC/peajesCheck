@@ -1,0 +1,12 @@
+.venv/
+build/
+dist/
+Output/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+Instalador.iss
+PeajesCheck.spec
+clasificar_peajes.py
+interfaz.py
+LEEME_peajes.txt

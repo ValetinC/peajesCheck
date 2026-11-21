@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>Clasificador de peajes</title>
+    <link rel="stylesheet" href="/assets/styles.css">
+    <script src="/assets/app.js" defer></script>
+  </head>
+  <body>
+    <main class="page">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Clasificador de peajes, inicio">
+          <span class="brand-mark" aria-hidden="true">PC</span>
+          <span>PeajesCheck</span>
+        </a>
+      </header>
+
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow">GESTIÓN DE FACTURAS</p>
+        <h1 id="page-title">Tus facturas, convertidas a Excel.</h1>
+        <p class="subtitle">
+          Carga la plantilla y los comprobantes PDF. El sistema organizará los
+          movimientos por concesionaria y descargará el libro del mes.
+        </p>
+      </section>
+
+      <form id="upload-form" class="upload-card">
+        <div class="section-heading">
+          <div>
+            <p class="step-label">PASO 1</p>
+            <h2>Selecciona la plantilla</h2>
+          </div>
+          <span class="file-type">.XLSX</span>
+        </div>
+        <label class="file-picker template-picker" for="template-file">
+          <span class="file-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M7 3.75h7l4 4v12.5H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z"/><path d="M14 3.75v4h4M8 12h8M8 15.5h8"/></svg>
+          </span>
+          <span class="picker-copy">
+            <strong id="template-name">Elegir archivo Excel</strong>
+            <small>Usa la plantilla que contiene las hojas y los datos de cuentas.</small>
+          </span>
+          <span class="browse-button">Examinar</span>
+          <input id="template-file" name="plantilla" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+        </label>
+
+        <div class="divider"></div>
+
+        <div class="section-heading">
+          <div>
+            <p class="step-label">PASO 2</p>
+            <h2>Carga las facturas PDF</h2>
+          </div>
+          <span id="pdf-count" class="file-type">0 archivos</span>
+        </div>
+        <label id="drop-zone" class="drop-zone" for="pdf-files">
+          <span class="upload-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4"/></svg>
+          </span>
+          <strong>Arrastra tus PDF aquí</strong>
+          <span>o <span class="browse-link">selecciónalos desde tu ordenador</span></span>
+          <small>Se permiten varios archivos .pdf</small>
+          <input id="pdf-files" name="pdfs" type="file" accept=".pdf,application/pdf" multiple required>
+        </label>
+        <ul id="file-list" class="file-list" aria-live="polite"></ul>
+
+        <button id="submit-button" class="submit-button" type="submit" disabled>
+          <span class="button-label">Generar y descargar Excel</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 18v2h14v-2"/></svg>
+        </button>
+        <p class="privacy-note">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></svg>
+          En línea, los archivos se envían al servidor para procesarse. En modo local, se procesan en esta computadora.
+        </p>
+        <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+      </form>
+
+      <footer class="footer">
+        <span>Clasificador de facturas de peajes</span>
+        <span>El archivo se guardará según la configuración de descargas del navegador.</span>
+      </footer>
+    </main>
+  </body>
+</html>

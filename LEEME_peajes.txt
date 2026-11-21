@@ -1,0 +1,61 @@
+CLASIFICADOR DE FACTURAS DE PEAJES
+
+1) Instalar Python 3.10 o superior.
+2) Abrir una terminal en esta carpeta.
+3) Instalar dependencias:
+   pip install -r requirements.txt
+4) Colocar los PDF en la carpeta facturas, junto a clasificar_peajes.py.
+5) Ejecutar:
+   python clasificar_peajes.py --plantilla "ruta\PEAJES SEPTIEMBRE 2026.xlsx"
+6) El resultado se guarda junto al programa con el nombre del mes actual,
+   por ejemplo: PEAJES NOVIEMBRE 2026.xlsx. Si ya existe, crea una copia
+   numerada (por ejemplo, PEAJES NOVIEMBRE 2026 (2).xlsx).
+
+INTERFAZ WEB
+
+1) Instalar dependencias con el comando indicado arriba.
+2) Ejecutar desde la carpeta del proyecto: py -3.13 interfaz.py
+3) En la página que se abre, seleccionar la plantilla Excel .xlsx y uno o varios
+   PDF. Al terminar, el navegador descarga el Excel en su carpeta Descargas.
+4) La página y el servidor siguen abiertos después de cada descarga; se puede
+   cargar otro lote y generar otro Excel sin reiniciar. Para detenerlos, usar
+   Ctrl+C en la terminal.
+
+DESPLIEGUE EN VERCEL
+
+1) Sube el código a un repositorio Git y conéctalo desde el panel de Vercel.
+   Usa la carpeta raíz del proyecto; Vercel detectará app.py, requirements.txt
+   y los archivos estáticos de public.
+2) El runtime se fija en Python 3.13 mediante .python-version. No hace falta
+   configurar un comando de inicio; vercel.json limita la ejecución a 300 s.
+3) Antes de subir datos reales, activa protección de acceso para el proyecto.
+   En la versión en línea, las plantillas y facturas se envían a Vercel para
+   procesarse; no subas documentos sensibles a un despliegue público.
+4) El límite predeterminado de solicitud es 4,5 MB en total (plantilla, PDF y
+   datos multipart). Si tus lotes superan ese tamaño, Vercel puede rechazarlos.
+   La opción beta de hasta 20 MiB requiere configuración adicional y 4 GB de
+   memoria; para lotes mayores hace falta almacenamiento externo y otro flujo
+   de procesamiento.
+
+El programa usa el Excel como plantilla y crea un archivo de salida separado.
+El código está organizado por funcionalidades dentro de la carpeta back; el archivo
+clasificar_peajes.py se conserva como punto de entrada para ejecutar el programa.
+Reemplaza los consumos previos en las hojas de concesionarias, mantiene el diseño,
+las tablas y las fórmulas del libro, y no modifica la plantilla original. En las
+hojas compatibles carga número de factura, importe, TAG y dominio; los consumos
+sin dominio asociado quedan con el TAG para revisión y se informan en la terminal.
+También registra cada número de factura en la primera celda libre del apartado del
+mes de cada concesionaria, sin sobrescribir las facturas que ya estén cargadas.
+También sincroniza los TAG, tarjetas y dominios necesarios en RESUMEN CUENTAS y
+escribe los resultados calculados de esa tabla sin eliminar sus fórmulas, para que
+los importes se vean inmediatamente incluso en visores que no recalculan fórmulas.
+El nombre del archivo y los rótulos que incluyen el mes se actualizan usando la
+fecha del sistema al momento de ejecutar. Se puede indicar otra ruta con --salida.
+
+La relación TAG/patente se toma de la hoja CUENTAS y de las hojas de concesionarias.
+Para los stickers SI, el programa utiliza los últimos seis dígitos del identificador
+y los compara con el TAG de la planilla. Revisar los mensajes de incidencias y
+cotejar los totales con las facturas antes de contabilizar.
+
+No procesa PDF escaneados como imagen sin texto OCR. En ese caso habrá que aplicar
+OCR previamente o incorporar Tesseract al flujo.
