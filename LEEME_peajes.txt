@@ -44,6 +44,11 @@ Reemplaza los consumos previos en las hojas de concesionarias, mantiene el dise�
 las tablas y las fórmulas del libro, y no modifica la plantilla original. En las
 hojas compatibles carga número de factura, importe, TAG y dominio; los consumos
 sin dominio asociado quedan con el TAG para revisión y se informan en la terminal.
+En facturas AUSA incorpora bonificaciones y ajustes; en AUBASA, gastos administrativos
+y bonificaciones administrativas. Distribuye los conceptos sin TAG proporcionalmente
+entre los TAG según sus consumos; una bonificación AUSA se asigna al TAG si identifica
+uno coincidente de forma única. Al registrar facturas, reutiliza columnas existentes
+si los números coinciden aunque tengan prefijos o formatos distintos.
 También registra cada número de factura en la primera celda libre del apartado del
 mes de cada concesionaria, sin sobrescribir las facturas que ya estén cargadas.
 También sincroniza los TAG, tarjetas y dominios necesarios en RESUMEN CUENTAS y

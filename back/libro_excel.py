@@ -463,6 +463,19 @@ class LibroExcel:
         factura: str,
         columnas_por_factura: dict[str, int],
     ) -> int:
+        def coincide_numero_factura(guardada: object, nueva: str) -> bool:
+            digitos_guardados = re.sub(r"\D", "", str(guardada or ""))
+            digitos_nuevos = re.sub(r"\D", "", nueva)
+            if digitos_guardados and digitos_nuevos:
+                if digitos_guardados == digitos_nuevos:
+                    return True
+                if len(digitos_guardados) <= 6:
+                    return digitos_nuevos.endswith(digitos_guardados)
+                if len(digitos_nuevos) <= 6:
+                    return digitos_guardados.endswith(digitos_nuevos)
+                return False
+            return str(guardada or "").strip().casefold() == nueva.casefold()
+
         factura = str(factura).strip()
         clave_factura = factura.casefold()
         if clave_factura in columnas_por_factura:
@@ -497,7 +510,7 @@ class LibroExcel:
         columnas_factura = range(3, columna_subtotal)
         for columna in columnas_factura:
             valor = hoja.cell(fila_mes, columna).value
-            if valor is not None and str(valor).strip().casefold() == clave_factura:
+            if valor is not None and coincide_numero_factura(valor, factura):
                 columnas_por_factura[clave_factura] = columna
                 return columna
 
