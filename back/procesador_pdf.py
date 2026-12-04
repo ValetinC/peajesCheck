@@ -187,20 +187,38 @@ class ProcesadorPDF:
         cantidad = re.search(
             r"(?:^|\s)(\d+)\s+(?:PEAJE|PASADAS?)\b", linea, re.I
         )
-        if cantidad is None:
-            cantidad = re.match(r"\s*(\d+)\s+[A-ZÁÉÍÓÚÜÑ]", linea, re.I)
-        if cantidad:
+        cantidad_al_inicio = re.match(
+            r"\s*(\d+)\s+[A-ZÁÉÍÓÚÜÑ]", linea, re.I
+        )
+        marcador_pasadas = re.search(r"\b(?:PEAJE|PASADAS?)\b", linea, re.I)
+        importe_antes_de_pasadas = (
+            re.search(
+                r"-?\d[\d.,]*[.,]\d{2}",
+                linea[: marcador_pasadas.start()],
+            )
+            if marcador_pasadas
+            else None
+        )
+        if (
+            cantidad_al_inicio
+            and marcador_pasadas
+            and importe_antes_de_pasadas is None
+        ):
+            cantidad_pasadas = int(cantidad_al_inicio.group(1))
+        elif cantidad:
             cantidad_pasadas = int(cantidad.group(1))
+        elif cantidad_al_inicio:
+            cantidad_pasadas = int(cantidad_al_inicio.group(1))
 
         ubicacion_en_linea = re.search(
             r"\bPEAJE\s+([A-Z0-9ÁÉÍÓÚÜÑ][A-Z0-9ÁÉÍÓÚÜÑ .'-]*?)"
-            r"-CAT(?:EGOR[IÍ]A)?\.?\s*(\d+)",
+            r"-\s*CAT(?:EGOR[IÍ]A)?\.?\s*(\d+)",
             linea.upper(),
         )
         if ubicacion_en_linea is None:
             ubicacion_en_linea = re.search(
                 r"^\s*\d+\s+([A-Z0-9ÁÉÍÓÚÜÑ][A-Z0-9ÁÉÍÓÚÜÑ .'-]*?)"
-                r"-CAT(?:EGOR[IÍ]A)?\.?\s*(\d+)",
+                r"-\s*CAT(?:EGOR[IÍ]A)?\.?\s*(\d+)",
                 linea.upper(),
             )
         if ubicacion_en_linea:
@@ -210,10 +228,68 @@ class ProcesadorPDF:
             if candidato and normalizar(candidato) not in {
                 "TELEPASE",
                 "TELEPEAJE",
+                "TRANSACCIONESTELEPASE",
             }:
                 ubicacion = f"{candidato} (CAT.{ubicacion_en_linea.group(2)})"
+        if ubicacion is None:
+            ubicacion = ProcesadorPDF._extraer_ubicacion(linea)
 
         return fecha_pase, hora_pase, ubicacion, cantidad_pasadas
+
+    @staticmethod
+    def _extraer_ubicacion(linea: str) -> str | None:
+        antes_del_tag = re.search(r"\bSI\d{8,14}\b", linea, re.I)
+        texto = linea[: antes_del_tag.start()] if antes_del_tag else linea
+        cantidad_con_descripcion = re.search(
+            r"(?<![\d/])\d+\s+(?:PEAJE|PASADAS?)\b",
+            texto,
+            re.I,
+        )
+        if cantidad_con_descripcion:
+            candidato = texto[cantidad_con_descripcion.end() :]
+        else:
+            inicio = re.search(
+                r"(?<![\d/])\d+\s+(?=[A-ZÁÉÍÓÚÜÑ])", texto, re.I
+            )
+            if inicio:
+                candidato = texto[inicio.end() :]
+            else:
+                marcador = re.search(r"\b(?:PEAJE|PASADAS?)\b", texto, re.I)
+                if marcador is None:
+                    return None
+                candidato = texto[marcador.end() :]
+
+        candidato = re.sub(
+            r"^(?:(?:PEAJE|PASADAS?|TRANSACCIONES|TELEPASE|TELEPEAJE)"
+            r"\b[\s:.-]*)+",
+            "",
+            candidato,
+            flags=re.I,
+        )
+        importe_en_linea = re.search(r"-?\d[\d.,]*[.,]\d{2}", candidato)
+        if importe_en_linea:
+            candidato = candidato[: importe_en_linea.start()]
+        categoria = re.search(
+            r"[-\s]+CAT(?:EGOR[IÍ]A)?\.?\s*(\d+)\b",
+            candidato,
+            re.I,
+        )
+        if categoria:
+            nombre = candidato[: categoria.start()].strip(" .-")
+            if nombre:
+                candidato = f"{nombre} (CAT.{categoria.group(1)})"
+
+        candidato = re.sub(r"\s+", " ", candidato).strip(" \t:;,.|-")
+        if (
+            not candidato
+            or normalizar(candidato)
+            in {"TELEPASE", "TELEPEAJE", "TRANSACCIONESTELEPASE"}
+            or re.fullmatch(
+                r"CAT(?:EGORIA)?\s*\d+", normalizar(candidato)
+            )
+        ):
+            return None
+        return candidato.upper()
 
     @staticmethod
     def _conceptos_factura(
@@ -392,10 +468,12 @@ class ProcesadorPDF:
 
         if proveedor in ("CEAMSE", "DEL SOL"):
             tag_actual: str | None = None
+            ubicacion_tag_actual: str | None = None
             for linea in lineas:
                 coincidencia_tag = re.search(r"\bSI\d{8,14}\b", linea, re.I)
                 if coincidencia_tag:
                     tag_actual = normalizar_tag(coincidencia_tag.group())
+                    _, _, ubicacion_tag_actual, _ = self._datos_pase(linea)
                     continue
                 patron_consumo = (
                     "TRANSACCIONES TELEPASE" if proveedor == "CEAMSE" else "PASADAS"
@@ -408,6 +486,7 @@ class ProcesadorPDF:
                             fecha_pase, hora_pase, ubicacion, cantidad = (
                                 self._datos_pase(linea)
                             )
+                            ubicacion = ubicacion or ubicacion_tag_actual
                             movimientos.append(
                                 Movimiento(
                                     factura,

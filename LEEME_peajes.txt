@@ -59,15 +59,19 @@ La pestaña DETALLE PASADAS agrega la ubicación, la cantidad y la fecha y hora
 cuando aparecen asociadas al pase en el PDF. Algunas facturas sólo agrupan los
 consumos por TAG o plaza y no incluyen fecha ni hora individual; esos campos quedan
 vacíos y se explica el dato faltante en OBSERVACIONES, sin usar la fecha de emisión.
+Si una factura sólo informa una categoría genérica, como "TRANSACCIONES TELEPASE -
+CAT 4" en CEAMSE, sin identificar la plaza, UBICACION queda vacía: no se deduce una
+ubicación física a partir de la categoría.
 En facturas AUSA incorpora bonificaciones y ajustes; en AUBASA, gastos administrativos
 y bonificaciones administrativas. Distribuye los conceptos sin TAG proporcionalmente
 entre los TAG según sus consumos; una bonificación AUSA se asigna al TAG si identifica
-uno coincidente de forma única. En las tablas de detalle carga factura, TAG,
+uno coincidente de forma única. En las tablas de detalle carga factura, TAG, ubicación,
 importe, CEF, importe neto, impuestos,
 total, dominio y centro de costo; prorratea IVA e IIBB identificados por factura
 entre sus movimientos según el importe de cada uno. La columna DUPLICADO indica
-SI cuando el TAG se repite dentro de esa factura (rojo) y NO cuando no se repite
-(verde). RESUMEN CUENTAS consolida los importes por TAG.
+SI cuando coinciden la factura, el TAG y la ubicación del peaje (rojo), y NO
+cuando no se repiten juntos (verde). OBSERVACIONES queda vacía para anotaciones
+manuales. RESUMEN CUENTAS consolida los importes por TAG.
 El nombre del archivo se genera con el mes y año actuales. Se puede indicar otra
 ruta con --salida.
 

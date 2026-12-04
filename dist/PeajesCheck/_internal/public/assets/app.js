@@ -1,7 +1,5 @@
 const form = document.querySelector("#upload-form");
-const templateInput = document.querySelector("#template-file");
 const pdfInput = document.querySelector("#pdf-files");
-const templateName = document.querySelector("#template-name");
 const pdfCount = document.querySelector("#pdf-count");
 const fileList = document.querySelector("#file-list");
 const dropZone = document.querySelector("#drop-zone");
@@ -20,13 +18,8 @@ function updateFileList() {
       return item;
     }),
   );
-  submitButton.disabled = !templateInput.files.length || !files.length;
+  submitButton.disabled = !files.length;
 }
-
-templateInput.addEventListener("change", () => {
-  templateName.textContent = templateInput.files[0]?.name || "Elegir archivo Excel";
-  updateFileList();
-});
 
 pdfInput.addEventListener("change", updateFileList);
 
@@ -74,10 +67,9 @@ function getDownloadName(response) {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!templateInput.files.length || !pdfInput.files.length) return;
+  if (!pdfInput.files.length) return;
 
   const formData = new FormData();
-  formData.append("plantilla", templateInput.files[0]);
   for (const file of pdfInput.files) formData.append("pdfs", file);
 
   submitButton.disabled = true;
@@ -92,9 +84,16 @@ form.addEventListener("submit", async (event) => {
     });
 
     if (!response.ok) {
-      const result = await response.json();
+      const contentType = response.headers.get("content-type") || "";
+      const result = contentType.includes("application/json")
+        ? await response.json()
+        : {};
       const details = result.detalles ? `\n${result.detalles}` : "";
-      throw new Error(`${result.error || "No se pudo generar el Excel."}${details}`);
+      const fallback =
+        response.status === 413
+          ? "Los archivos superan el límite de tamaño permitido por el alojamiento."
+          : "No se pudo generar el Excel.";
+      throw new Error(`${result.error || fallback}${details}`);
     }
 
     const blob = await response.blob();
@@ -115,7 +114,7 @@ form.addEventListener("submit", async (event) => {
   } catch (error) {
     const message =
       error instanceof TypeError
-        ? "No se pudo conectar con el servidor local. Ejecuta «py -3.13 interfaz.py» en la carpeta del proyecto y mantén abierta esa terminal."
+        ? "No se pudo conectar con el servidor. Verifica tu conexión e inténtalo nuevamente."
         : error.message || "Ocurrió un error al procesar los archivos.";
     showStatus(message, true);
   } finally {

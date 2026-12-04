@@ -193,6 +193,125 @@ class ProcesadorPDFTest(unittest.TestCase):
             ["DOCK SUD (CAT.2)", "DOCK SUD (CAT.3)"],
         )
 
+    def test_extrae_ubicaciones_sin_categoria_en_varios_formatos(self) -> None:
+        casos = (
+            (
+                "DEL OESTE",
+                "1 ACCESO OESTE SI9000000001 100,00",
+                "ACCESO OESTE",
+            ),
+            (
+                "AUBASA",
+                "1 RUTA 2 SI900000000001 100,00",
+                "RUTA 2",
+            ),
+            (
+                "AUBASA",
+                "1 CARGO 12.40 1 PEAJE DOCK SUD "
+                "SI900000000001 100,00",
+                "DOCK SUD",
+            ),
+            (
+                "CEAMSE",
+                "1 ESTACION RUTA 3 SI900000000001\n"
+                "TRANSACCIONES TELEPASE 100,00",
+                "ESTACION RUTA 3",
+            ),
+            (
+                "DEL SOL",
+                "1 RAMAL PILAR SI900000000001\nPASADAS 100,00",
+                "RAMAL PILAR",
+            ),
+        )
+        for proveedor, texto, ubicacion in casos:
+            with self.subTest(proveedor=proveedor, texto=texto):
+                movimientos = self.procesador.extraer_movimientos(
+                    texto, proveedor, "factura.pdf"
+                )
+
+                self.assertEqual(len(movimientos), 1)
+                self.assertEqual(movimientos[0].ubicacion, ubicacion)
+
+    def test_extrae_ubicaciones_de_detalles_reales_de_autopistas_del_sol(self) -> None:
+        texto = "\n".join(
+            (
+                "SI9093049851",
+                "2 PILAR PASADAS HP - CAT 6 7887,52",
+                "5 CAMPANA PASADAS - CAT 6 16432,20",
+                "6 CAMPANA PASADAS HP - CAT 6 23662,56",
+            )
+        )
+
+        movimientos = self.procesador.extraer_movimientos(
+            texto, "DEL SOL", "705052.pdf"
+        )
+
+        self.assertEqual(
+            [movimiento.ubicacion for movimiento in movimientos],
+            [
+                "PILAR PASADAS HP (CAT.6)",
+                "CAMPANA PASADAS (CAT.6)",
+                "CAMPANA PASADAS HP (CAT.6)",
+            ],
+        )
+
+    def test_no_confunde_numero_de_ruta_del_sol_con_cantidad_de_pasadas(self) -> None:
+        movimientos = self.procesador.extraer_movimientos(
+            "SI9093049851\n"
+            "1 RUTA 197 PASADAS HP - CAT 6 25,76\n"
+            "1 RUTA 202 PASADAS HP - CAT 6 31,00",
+            "DEL SOL",
+            "factura.pdf",
+        )
+
+        self.assertEqual(
+            [movimiento.cantidad_pasadas for movimiento in movimientos],
+            [1, 1],
+        )
+        self.assertEqual(
+            [movimiento.ubicacion for movimiento in movimientos],
+            [
+                "RUTA 197 PASADAS HP (CAT.6)",
+                "RUTA 202 PASADAS HP (CAT.6)",
+            ],
+        )
+
+    def test_ceamse_no_infiere_una_plaza_a_partir_de_la_categoria(self) -> None:
+        movimientos = self.procesador.extraer_movimientos(
+            "SI9093049851\n"
+            "2 TRANSACCIONES TELEPASE - CAT 4 13884,30",
+            "CEAMSE",
+            "factura.pdf",
+        )
+
+        self.assertEqual(len(movimientos), 1)
+        self.assertIsNone(movimientos[0].ubicacion)
+        self.assertEqual(movimientos[0].cantidad_pasadas, 2)
+
+    def test_extrae_ubicaciones_de_detalles_reales_de_aubasa(self) -> None:
+        texto = "\n".join(
+            (
+                "1 GASTOS ADMINISTRATIVOS 12.40 4 "
+                "PEAJE DOCK SUD-CAT.6 SI9093049851 39587.28",
+                "6 H.PICO DOCK SUD-CAT.6 SI9093049851 74226.24 "
+                "2 H.PICO DOCK SUD-CAT.6 SI9093064609 24742.08",
+            )
+        )
+
+        movimientos = self.procesador.extraer_movimientos(
+            texto, "AUBASA", "factura.pdf"
+        )
+        pasadas = [movimiento for movimiento in movimientos if movimiento.es_pasada]
+
+        self.assertEqual(
+            [movimiento.ubicacion for movimiento in pasadas],
+            [
+                "DOCK SUD (CAT.6)",
+                "H.PICO DOCK SUD (CAT.6)",
+                "H.PICO DOCK SUD (CAT.6)",
+            ],
+        )
+
     def test_no_confunde_fecha_de_factura_con_fecha_del_pase(self) -> None:
         movimientos = self.procesador.extraer_movimientos(
             "2 PEAJE DOCK SUD-CAT.2 SI900000000001 100,00",

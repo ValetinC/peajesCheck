@@ -864,14 +864,20 @@ class LibroExcel:
             movimientos, impuestos or []
         )
         LibroExcel._escribir_detalle_facturas(libro, movimientos, importes)
-        duplicados_por_factura: dict[tuple[str, str], dict[str, int]] = {}
+        duplicados_por_factura: dict[
+            tuple[str, str], dict[tuple[str, str], int]
+        ] = {}
         for movimiento in movimientos:
             clave_factura = LibroExcel._clave_factura(
                 movimiento.proveedor, movimiento.factura
             )
             etiqueta_tag = normalizar_tag(movimiento.tag) or movimiento.tag.strip()
+            etiqueta_ubicacion = normalizar(movimiento.ubicacion)
             duplicados = duplicados_por_factura.setdefault(clave_factura, {})
-            duplicados[etiqueta_tag] = duplicados.get(etiqueta_tag, 0) + 1
+            clave_duplicado = (etiqueta_tag, etiqueta_ubicacion)
+            duplicados[clave_duplicado] = (
+                duplicados.get(clave_duplicado, 0) + 1
+            )
 
         siguientes_filas: dict[str, int] = {}
         sin_mapeo = 0
@@ -925,10 +931,13 @@ class LibroExcel:
                 "TOTAL": total,
                 "DOMINIO": patente,
                 "CENTRODECOSTO": cuenta.cuenta if cuenta is not None else None,
-                "OBSERVACIONES": movimiento.descripcion or None,
+                "OBSERVACIONES": None,
             }
             for nombre, valor in valores.items():
                 hoja.cell(fila, columnas[nombre]).value = valor
+            columna_ubicacion = columnas.get("UBICACION")
+            if columna_ubicacion is not None:
+                hoja.cell(fila, columna_ubicacion).value = movimiento.ubicacion
             columna_vehiculos = LibroExcel._columna_vehiculos(columnas)
             if columna_vehiculos is not None:
                 hoja.cell(fila, columna_vehiculos).value = (
@@ -940,7 +949,11 @@ class LibroExcel:
                 movimiento.proveedor, movimiento.factura
             )
             etiqueta_tag = normalizar_tag(movimiento.tag) or movimiento.tag.strip()
-            duplicado = duplicados_por_factura[clave_factura][etiqueta_tag] > 1
+            etiqueta_ubicacion = normalizar(movimiento.ubicacion)
+            clave_duplicado = (etiqueta_tag, etiqueta_ubicacion)
+            duplicado = (
+                duplicados_por_factura[clave_factura][clave_duplicado] > 1
+            )
             celda_duplicado = hoja.cell(fila, columnas["DUPLICADO"])
             celda_duplicado.value = "SI" if duplicado else "NO"
             celda_duplicado.fill = PatternFill(

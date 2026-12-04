@@ -16,6 +16,7 @@ from back.modelos import (
     Movimiento,
     ResultadoProcesamiento,
 )
+from back.procesador_pdf import ProcesadorPDF
 from back.servidor_web import crear_app
 
 
@@ -62,6 +63,20 @@ class PlantillaIncluidaTest(unittest.TestCase):
                     encabezados[encabezados.index("DOMINIO") + 2],
                     "CENTRO DE COSTO",
                 )
+                columna_centro_costo = encabezados.index("CENTRO DE COSTO")
+                self.assertEqual(
+                    encabezados[columna_centro_costo + 1],
+                    "UBICACION",
+                )
+                self.assertEqual(
+                    encabezados[columna_centro_costo + 2],
+                    "OBSERVACIONES",
+                )
+                self.assertEqual(
+                    encabezados[columna_centro_costo + 3],
+                    "DUPLICADO",
+                )
+                self.assertIn("UBICACION", encabezados)
             resumen = libro["RESUMEN CUENTAS"]
             encabezados_resumen = [
                 resumen.cell(19, columna).value
@@ -87,8 +102,22 @@ class PlantillaIncluidaTest(unittest.TestCase):
             tag = "094232"
             self.assertEqual(cuentas[tag].dominio, "AA110UV")
             movimientos = [
-                Movimiento("FA-1", "AUSA", tag, Decimal("100"), "Pase 1"),
-                Movimiento("FA-1", "AUSA", tag, Decimal("200"), "Pase 2"),
+                Movimiento(
+                    "FA-1",
+                    "AUSA",
+                    tag,
+                    Decimal("100"),
+                    "Pase 1",
+                    ubicacion="DOCK SUD (CAT.2)",
+                ),
+                Movimiento(
+                    "FA-1",
+                    "AUSA",
+                    tag,
+                    Decimal("200"),
+                    "Pase 2",
+                    ubicacion="DOCK SUD (CAT.2)",
+                ),
                 Movimiento("FA-2", "AUSA", "123456", Decimal("50"), "Pase 3"),
             ]
             impuestos = [
@@ -119,7 +148,7 @@ class PlantillaIncluidaTest(unittest.TestCase):
 
             hoja = libro["AUSA"]
             self.assertEqual(
-                [hoja.cell(20, columna).value for columna in range(1, 14)],
+                [hoja.cell(20, columna).value for columna in range(1, 15)],
                 [
                     "FA-1",
                     tag,
@@ -132,14 +161,17 @@ class PlantillaIncluidaTest(unittest.TestCase):
                     "AA110UV",
                     "VOLVO FH460",
                     124,
-                    "Pase 1",
+                    "DOCK SUD (CAT.2)",
+                    None,
                     "SI",
                 ],
             )
-            self.assertEqual(hoja.cell(21, 13).value, "SI")
-            self.assertEqual(hoja.cell(22, 13).value, "NO")
-            self.assertTrue(hoja.cell(20, 13).fill.fgColor.rgb.endswith("FFC7CE"))
-            self.assertTrue(hoja.cell(22, 13).fill.fgColor.rgb.endswith("C6EFCE"))
+            self.assertEqual(hoja.cell(21, 12).value, "DOCK SUD (CAT.2)")
+            self.assertIsNone(hoja.cell(20, 13).value)
+            self.assertEqual(hoja.cell(21, 14).value, "SI")
+            self.assertEqual(hoja.cell(22, 14).value, "NO")
+            self.assertTrue(hoja.cell(20, 14).fill.fgColor.rgb.endswith("FFC7CE"))
+            self.assertTrue(hoja.cell(22, 14).fill.fgColor.rgb.endswith("C6EFCE"))
             self.assertEqual(
                 [hoja.cell(fila, 3).value for fila in range(2, 9)],
                 [
@@ -178,7 +210,98 @@ class PlantillaIncluidaTest(unittest.TestCase):
         finally:
             libro.close()
 
-    def test_escribe_totales_por_factura_y_vehiculo_desde_observaciones(self) -> None:
+    def test_escribe_en_excel_ubicaciones_de_detalles_del_sol(self) -> None:
+        libro = load_workbook(PLANTILLA_PREDETERMINADA)
+        texto = "\n".join(
+            (
+                "SI9093049851",
+                "2 PILAR PASADAS HP - CAT 6 7887,52",
+                "5 CAMPANA PASADAS - CAT 6 16432,20",
+                "6 CAMPANA PASADAS HP - CAT 6 23662,56",
+            )
+        )
+        try:
+            movimientos = ProcesadorPDF().extraer_movimientos(
+                texto, "DEL SOL", "705052.pdf"
+            )
+
+            LibroExcel.cargar_movimientos(libro, movimientos, {})
+
+            hoja = libro["DEL SOL"]
+            self.assertEqual(
+                [hoja.cell(fila, 12).value for fila in range(20, 23)],
+                [
+                    "PILAR PASADAS HP (CAT.6)",
+                    "CAMPANA PASADAS (CAT.6)",
+                    "CAMPANA PASADAS HP (CAT.6)",
+                ],
+            )
+            self.assertTrue(
+                all(hoja.cell(fila, 13).value is None for fila in range(20, 23))
+            )
+        finally:
+            libro.close()
+
+    def test_solo_marca_duplicados_con_misma_factura_tag_y_ubicacion(self) -> None:
+        libro = load_workbook(PLANTILLA_PREDETERMINADA)
+        try:
+            movimientos = [
+                Movimiento(
+                    "FA-1",
+                    "AUSA",
+                    "111111",
+                    Decimal("10"),
+                    "Pase",
+                    ubicacion="DOCK SUD (CAT.2)",
+                ),
+                Movimiento(
+                    "FA-1",
+                    "AUSA",
+                    "111111",
+                    Decimal("20"),
+                    "Pase",
+                    ubicacion="DOCK SUD (CAT.2)",
+                ),
+                Movimiento(
+                    "FA-1",
+                    "AUSA",
+                    "111111",
+                    Decimal("30"),
+                    "Pase",
+                    ubicacion="DOCK SUD (CAT.3)",
+                ),
+                Movimiento(
+                    "FA-2",
+                    "AUSA",
+                    "111111",
+                    Decimal("40"),
+                    "Pase",
+                    ubicacion="DOCK SUD (CAT.2)",
+                ),
+                Movimiento(
+                    "FA-1",
+                    "AUSA",
+                    "222222",
+                    Decimal("50"),
+                    "Pase",
+                    ubicacion="DOCK SUD (CAT.2)",
+                ),
+            ]
+
+            LibroExcel.cargar_movimientos(libro, movimientos, {})
+
+            hoja = libro["AUSA"]
+            self.assertEqual(
+                [hoja.cell(fila, 14).value for fila in range(20, 25)],
+                ["SI", "SI", "NO", "NO", "NO"],
+            )
+            self.assertTrue(
+                all(hoja.cell(fila, 13).value is None for fila in range(20, 25))
+            )
+        finally:
+            libro.close()
+
+    def test_deja_observaciones_vacias_en_la_hoja_de_facturas(self) -> None:
         libro = Workbook()
         hoja = libro.active
         hoja.title = "AUSA"
@@ -194,6 +317,7 @@ class PlantillaIncluidaTest(unittest.TestCase):
             "DOMINIO",
             "VEHICULOS",
             "CENTRO DE COSTO",
+            "UBICACION",
             "OBSERVACIONES",
             "DUPLICADO",
         )
@@ -255,7 +379,8 @@ class PlantillaIncluidaTest(unittest.TestCase):
             ],
         )
         self.assertEqual(hoja.cell(20, 10).value, "VOLVO FH460")
-        self.assertEqual(hoja.cell(20, 12).value, "Pase 1")
+        self.assertEqual(hoja.cell(20, 12).value, None)
+        self.assertIsNone(hoja.cell(20, 13).value)
         self.assertIsNone(resumen.cell(2, 3).value)
         self.assertEqual(resumen.cell(19, 9).value, "VOLVO FH460")
         self.assertEqual(
