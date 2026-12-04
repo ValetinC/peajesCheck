@@ -6,17 +6,20 @@ CLASIFICADOR DE FACTURAS DE PEAJES
    pip install -r requirements.txt
 4) Colocar los PDF en la carpeta facturas, junto a clasificar_peajes.py.
 5) Ejecutar:
-   python clasificar_peajes.py --plantilla "ruta\PEAJES SEPTIEMBRE 2026.xlsx"
+   python clasificar_peajes.py
 6) El resultado se guarda junto al programa con el nombre del mes actual,
    por ejemplo: PEAJES NOVIEMBRE 2026.xlsx. Si ya existe, crea una copia
    numerada (por ejemplo, PEAJES NOVIEMBRE 2026 (2).xlsx).
+   Se usa por defecto la plantilla incluida FORMATO PLANILLA LIQUIDACION.xlsx.
+   Para usar otra plantilla desde la línea de comandos, se puede indicar con
+   --plantilla "ruta\archivo.xlsx".
 
 INTERFAZ WEB
 
 1) Instalar dependencias con el comando indicado arriba.
 2) Ejecutar desde la carpeta del proyecto: py -3.13 interfaz.py
-3) En la página que se abre, seleccionar la plantilla Excel .xlsx y uno o varios
-   PDF. Al terminar, el navegador descarga el Excel en su carpeta Descargas.
+3) En la página que se abre, seleccionar uno o varios PDF. Se usa la plantilla
+   incluida y el navegador descarga el Excel en su carpeta Descargas.
 4) La página y el servidor siguen abiertos después de cada descarga; se puede
    cargar otro lote y generar otro Excel sin reiniciar. Para detenerlos, usar
    Ctrl+C en la terminal.
@@ -29,38 +32,50 @@ DESPLIEGUE EN VERCEL
 2) El runtime se fija en Python 3.13 mediante .python-version. No hace falta
    configurar un comando de inicio; vercel.json limita la ejecución a 300 s.
 3) Antes de subir datos reales, activa protección de acceso para el proyecto.
-   En la versión en línea, las plantillas y facturas se envían a Vercel para
-   procesarse; no subas documentos sensibles a un despliegue público.
-4) El límite predeterminado de solicitud es 4,5 MB en total (plantilla, PDF y
-   datos multipart). Si tus lotes superan ese tamaño, Vercel puede rechazarlos.
+   La plantilla incluida contiene la relación de cuentas y vehículos. En la
+   versión en línea, los PDF se envían a Vercel para procesarse; no despliegues
+   públicamente una copia que incluya datos sensibles.
+4) El límite predeterminado de solicitud es 4,5 MB en total (PDF y datos
+   multipart). Si tus lotes superan ese tamaño, Vercel puede rechazarlos.
    La opción beta de hasta 20 MiB requiere configuración adicional y 4 GB de
    memoria; para lotes mayores hace falta almacenamiento externo y otro flujo
    de procesamiento.
 
-El programa usa el Excel como plantilla y crea un archivo de salida separado.
+El programa usa FORMATO PLANILLA LIQUIDACION.xlsx como plantilla incluida y crea un
+archivo de salida separado; no hace falta cargar la plantilla en cada ejecución.
 El código está organizado por funcionalidades dentro de la carpeta back; el archivo
 clasificar_peajes.py se conserva como punto de entrada para ejecutar el programa.
-Reemplaza los consumos previos en las hojas de concesionarias, mantiene el diseño,
-las tablas y las fórmulas del libro, y no modifica la plantilla original. En las
-hojas compatibles carga número de factura, importe, TAG y dominio; los consumos
-sin dominio asociado quedan con el TAG para revisión y se informan en la terminal.
+Reemplaza los consumos previos en las hojas de concesionarias, conserva el formato
+y no modifica la plantilla original. En las hojas compatibles carga número de
+factura, importe, TAG y dominio; los consumos sin dominio asociado quedan
+identificados por su TAG para revisión y se informan en la terminal.
+En las hojas de concesionarias registra el IVA e Ingresos Brutos detectados en la
+factura. Cuando los IIBB se informan separados
+para Buenos Aires y CABA, los suma en una sola celda; los IIBB informados sin
+jurisdicción, como en AUSA, también se incluyen en ese total y quedan identificados.
+La pestaña IMPUESTOS POR FACTURA muestra el IIBB consolidado y señala los importes
+que no se pudieron identificar; no se estima un impuesto cuando la factura no brinda el dato.
+La pestaña DETALLE PASADAS agrega la ubicación, la cantidad y la fecha y hora
+cuando aparecen asociadas al pase en el PDF. Algunas facturas sólo agrupan los
+consumos por TAG o plaza y no incluyen fecha ni hora individual; esos campos quedan
+vacíos y se explica el dato faltante en OBSERVACIONES, sin usar la fecha de emisión.
 En facturas AUSA incorpora bonificaciones y ajustes; en AUBASA, gastos administrativos
 y bonificaciones administrativas. Distribuye los conceptos sin TAG proporcionalmente
 entre los TAG según sus consumos; una bonificación AUSA se asigna al TAG si identifica
-uno coincidente de forma única. Al registrar facturas, reutiliza columnas existentes
-si los números coinciden aunque tengan prefijos o formatos distintos.
-También registra cada número de factura en la primera celda libre del apartado del
-mes de cada concesionaria, sin sobrescribir las facturas que ya estén cargadas.
-También sincroniza los TAG, tarjetas y dominios necesarios en RESUMEN CUENTAS y
-escribe los resultados calculados de esa tabla sin eliminar sus fórmulas, para que
-los importes se vean inmediatamente incluso en visores que no recalculan fórmulas.
-El nombre del archivo y los rótulos que incluyen el mes se actualizan usando la
-fecha del sistema al momento de ejecutar. Se puede indicar otra ruta con --salida.
+uno coincidente de forma única. En las tablas de detalle carga factura, TAG,
+importe, CEF, importe neto, impuestos,
+total, dominio y centro de costo; prorratea IVA e IIBB identificados por factura
+entre sus movimientos según el importe de cada uno. La columna DUPLICADO indica
+SI cuando el TAG se repite dentro de esa factura (rojo) y NO cuando no se repite
+(verde). RESUMEN CUENTAS consolida los importes por TAG.
+El nombre del archivo se genera con el mes y año actuales. Se puede indicar otra
+ruta con --salida.
 
-La relación TAG/patente se toma de la hoja CUENTAS y de las hojas de concesionarias.
-Para los stickers SI, el programa utiliza los últimos seis dígitos del identificador
-y los compara con el TAG de la planilla. Revisar los mensajes de incidencias y
-cotejar los totales con las facturas antes de contabilizar.
+La relación TAG/patente y centro de costo se toma de la hoja CUENTAS y de las hojas
+de concesionarias. Si la columna TAG de CUENTAS está vacía, se deriva de los últimos
+seis dígitos de TARJETA. Para los stickers SI, también se utilizan sus últimos seis
+dígitos. Revisar los mensajes de incidencias y cotejar los totales con las facturas
+antes de contabilizar.
 
 No procesa PDF escaneados como imagen sin texto OCR. En ese caso habrá que aplicar
 OCR previamente o incorporar Tesseract al flujo.

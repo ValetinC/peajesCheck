@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 
@@ -12,7 +13,18 @@ PROVEEDORES = {
     ),
     "CEAMSE": ("CEAMSE", "IMPORTE CEAMSE", "TARJETA CEAMSE"),
     "AUTOPISTAS DEL SOL": ("DEL SOL", "IMPORTE DEL SOL", "TARJETA DEL SOL"),
-    "AUTOPISTAS URBANAS": ("TELEPEAJE", "IMPORTE TELEPEAJE", "TARJETA TELEPEAJE"),
+    "AUTOPISTAS URBANAS": ("AUSA", "IMPORTE AUSA", "TARJETA AUSA"),
+    "CORREDORES VIALES": (
+        "CORREDORES VIALES",
+        "IMPORTE CORREDORES VIALES",
+        "TARJETA CORREDORES VIALES",
+    ),
+    "CAMINOS DE LAS SIERRAS": (
+        "DE LAS SIERRAS",
+        "IMPORTE DE LAS SIERRAS",
+        "TARJETA DE LAS SIERRAS",
+    ),
+    "SANTA FE": ("SANTA FE", "IMPORTE SANTA FE", "TARJETA SANTA FE"),
 }
 
 MESES = (
@@ -31,24 +43,29 @@ MESES = (
 )
 
 DIRECTORIO_PROYECTO = Path(__file__).resolve().parent.parent
+DIRECTORIO_RECURSOS = Path(getattr(sys, "_MEIPASS", DIRECTORIO_PROYECTO))
+PLANTILLA_PREDETERMINADA = (
+    DIRECTORIO_RECURSOS / "FORMATO PLANILLA LIQUIDACION.xlsx"
+)
 
 FILAS_ENCABEZADO = {
-    "AUSA": 18,
-    "DEL OESTE": 18,
-    "AUBASA": 18,
-    "CEAMSE": 18,
-    "DEL SOL": 18,
-    "CORREDORES VIALES": 18,
-    "TELEPEAJE": 18,
-    "DE LAS SIERRAS": 17,
-    "SANTA FE": 17,
+    "AUSA": 19,
+    "DEL OESTE": 19,
+    "AUBASA": 19,
+    "CEAMSE": 19,
+    "DEL SOL": 19,
+    "CORREDORES VIALES": 19,
+    "DE LAS SIERRAS": 19,
+    "SANTA FE": 19,
 }
 
 COLUMNAS_PROVEEDOR = {
-    "AUSA": (2, 4, 5, 14, 15),
-    "DEL OESTE": (2, 4, 5, 10, 11),
-    "AUBASA": (2, 4, 5, 11, 12),
-    "CEAMSE": (2, 4, 5, 9, 10),
-    "DEL SOL": (2, 4, 5, 9, 10),
-    "TELEPEAJE": (2, 4, 5, 9, 10),
+    "AUSA": (1, 2, 3, 9, 10),
+    "DEL OESTE": (1, 2, 3, 9, 10),
+    "AUBASA": (1, 2, 3, 9, 10),
+    "CEAMSE": (1, 2, 3, 9, 10),
+    "DEL SOL": (1, 2, 3, 9, 10),
+    "CORREDORES VIALES": (1, 2, 3, 9, 10),
+    "DE LAS SIERRAS": (1, 2, 3, 9, 10),
+    "SANTA FE": (1, 2, 3, 9, 10),
 }

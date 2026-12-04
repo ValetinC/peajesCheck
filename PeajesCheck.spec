@@ -5,7 +5,10 @@ a = Analysis(
     ['interfaz.py'],
     pathex=[],
     binaries=[],
-    datas=[('public', 'public')],
+    datas=[
+        ('public', 'public'),
+        ('FORMATO PLANILLA LIQUIDACION.xlsx', '.'),
+    ],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

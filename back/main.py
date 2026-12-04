@@ -5,11 +5,10 @@ from typing import Sequence
 
 from openpyxl import load_workbook
 
-from .configuracion import DIRECTORIO_PROYECTO
+from .configuracion import DIRECTORIO_PROYECTO, PLANTILLA_PREDETERMINADA
 from .libro_excel import LibroExcel
-from .modelos import Movimiento, ResultadoProcesamiento
+from .modelos import ImpuestosFactura, Movimiento, ResultadoProcesamiento
 from .procesador_pdf import ProcesadorPDF
-from .resumen_cache import actualizar_cache_formulas
 from .utilidades import nombre_salida_mes_actual, siguiente_ruta_disponible
 
 
@@ -24,8 +23,11 @@ class Main:
         )
         parser.add_argument(
             "--plantilla",
-            required=True,
-            help="Excel base con la relación TAG/patente",
+            default=str(PLANTILLA_PREDETERMINADA),
+            help=(
+                "Excel base con la relación TAG/patente "
+                "(por defecto, la plantilla incluida)"
+            ),
         )
         parser.add_argument(
             "--salida",
@@ -78,14 +80,19 @@ class Main:
         cuentas = LibroExcel.cargar_cuentas(libro_valores)
         libro_valores.close()
         LibroExcel.actualizar_periodo(libro, plantilla, fecha)
+        LibroExcel.preparar_filas_impuestos(libro)
         procesador = ProcesadorPDF()
         movimientos_totales: list[Movimiento] = []
+        impuestos_totales: list[ImpuestosFactura] = []
         errores: list[tuple[str, str]] = []
 
         for pdf in archivos:
             try:
                 texto = procesador.leer(pdf)
                 proveedor = procesador.detectar_proveedor(texto, pdf.name)
+                impuestos_totales.append(
+                    procesador.extraer_impuestos(texto, proveedor, pdf.name)
+                )
                 movimientos = procesador.extraer_movimientos(
                     texto, proveedor, pdf.name
                 )
@@ -97,37 +104,28 @@ class Main:
             except Exception as exc:
                 errores.append((pdf.name, str(exc)))
 
-        claves_resumen = LibroExcel.actualizar_resumen_cuentas(
+        LibroExcel.actualizar_resumen_cuentas(
             libro,
             movimientos_totales,
             cuentas,
             mapa,
+            impuestos_totales,
         )
         LibroExcel.limpiar_consumos(libro)
         sin_mapeo = LibroExcel.cargar_movimientos(
             libro,
             movimientos_totales,
             mapa,
-            claves_resumen,
+            impuestos_totales,
+            cuentas,
         )
-        hoja_resumen, caches_resumen, formulas_resumen = (
-            LibroExcel.preparar_cache_resumen(
-                libro,
-                movimientos_totales,
-                claves_resumen,
-            )
-        )
+        LibroExcel.cargar_impuestos(libro, impuestos_totales)
+        LibroExcel.cargar_detalle_pasadas(libro, movimientos_totales, mapa)
         libro.calculation.fullCalcOnLoad = True
         libro.calculation.forceFullCalc = True
         libro.calculation.calcMode = "auto"
         try:
             libro.save(salida)
-            actualizar_cache_formulas(
-                salida,
-                hoja_resumen,
-                caches_resumen,
-                formulas_resumen,
-            )
         except PermissionError as exc:
             raise SystemExit(
                 f"No se pudo guardar '{salida}'. Si el archivo está abierto en Excel, "

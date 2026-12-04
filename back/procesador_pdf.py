@@ -1,15 +1,220 @@
 import re
+from datetime import date, time
 from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
 from pathlib import Path
 
 import pdfplumber
 
 from .configuracion import PROVEEDORES
-from .modelos import Movimiento
+from .modelos import ImpuestosFactura, Movimiento
 from .utilidades import importe, normalizar, normalizar_tag
 
 
 class ProcesadorPDF:
+    @staticmethod
+    def _importes_resumen(lineas: list[str], inicio: int, fin: int) -> list[Decimal]:
+        candidatos: list[list[Decimal]] = []
+        for linea in lineas[inicio:fin]:
+            tokens = re.findall(r"(?<![\w/])\d[\d.,]*[.,]\d{2}(?!\w)", linea)
+            valores = [importe(token) for token in tokens]
+            importes_validos = [valor for valor in valores if valor is not None]
+            if importes_validos:
+                candidatos.append(importes_validos)
+        return max(candidatos, key=len, default=[])
+
+    @classmethod
+    def extraer_impuestos(
+        cls, texto: str, proveedor: str, archivo: str
+    ) -> ImpuestosFactura:
+        lineas = [
+            re.sub(r"\s+", " ", linea).strip()
+            for linea in texto.splitlines()
+            if linea.strip()
+        ]
+        lineas_normalizadas = [normalizar(linea) for linea in lineas]
+        iva = None
+        ingresos_brutos_buenos_aires = None
+        ingresos_brutos_caba = None
+        ingresos_brutos_sin_jurisdiccion = None
+
+        if proveedor == "AUSA":
+            encabezado = next(
+                (
+                    indice
+                    for indice, linea in enumerate(lineas_normalizadas)
+                    if linea.startswith("GRAVADONOGRAVADOIVARG212RG3337IIBBCEF")
+                ),
+                None,
+            )
+            if encabezado is not None:
+                valores = cls._importes_resumen(
+                    lineas, encabezado + 1, encabezado + 4
+                )
+                if len(valores) >= 6:
+                    iva = valores[2]
+                    ingresos_brutos_sin_jurisdiccion = valores[-2]
+
+        elif proveedor == "AUBASA":
+            encabezado = next(
+                (
+                    indice
+                    for indice, linea in enumerate(lineas_normalizadas)
+                    if "PERCEPCIONIIBB" in linea and "IVARG3337" in linea
+                ),
+                None,
+            )
+            if encabezado is not None:
+                valores = cls._importes_resumen(
+                    lineas, encabezado + 1, encabezado + 5
+                )
+                if len(valores) >= 6:
+                    iva = valores[1]
+                for linea in lineas[max(0, encabezado - 1) : encabezado + 5]:
+                    impuesto_bsas = re.search(
+                        r"\bBs\.?\s*As\.?\s+(\d[\d.,]*[.,]\d{2})",
+                        linea,
+                        re.I,
+                    )
+                    impuesto_caba = re.search(
+                        r"\bCABA\s+(\d[\d.,]*[.,]\d{2})", linea, re.I
+                    )
+                    if impuesto_bsas:
+                        ingresos_brutos_buenos_aires = importe(
+                            impuesto_bsas.group(1)
+                        )
+                    if impuesto_caba and "%" not in linea:
+                        ingresos_brutos_caba = importe(impuesto_caba.group(1))
+
+        elif proveedor == "DEL OESTE":
+            encabezado = next(
+                (
+                    indice
+                    for indice, linea in enumerate(lineas_normalizadas)
+                    if "PERCEPCIONIIBBPCIA" in linea
+                    and "PERCEPCIONIBCABA" in linea
+                ),
+                None,
+            )
+            if encabezado is not None:
+                valores = cls._importes_resumen(
+                    lineas, encabezado + 1, encabezado + 4
+                )
+                if len(valores) >= 6:
+                    iva = valores[1]
+                    ingresos_brutos_buenos_aires = valores[3]
+                    ingresos_brutos_caba = valores[4]
+
+        elif proveedor == "DEL SOL":
+            encabezado = next(
+                (
+                    indice
+                    for indice, linea in enumerate(lineas_normalizadas)
+                    if "PERCIBCABA" in linea and "PERCIBBSAS" in linea
+                ),
+                None,
+            )
+            if encabezado is not None:
+                valores = cls._importes_resumen(
+                    lineas, max(0, encabezado - 2), encabezado
+                )
+                if len(valores) >= 9:
+                    ingresos_brutos_caba = valores[1]
+                    iva = valores[3]
+                    ingresos_brutos_buenos_aires = valores[6]
+
+        elif proveedor == "CEAMSE":
+            encabezado = next(
+                (
+                    indice
+                    for indice, linea in enumerate(lineas_normalizadas)
+                    if "SUBTOTALIMPUESTOS" in linea
+                    and indice + 1 < len(lineas_normalizadas)
+                    and "IBBSAS" in lineas_normalizadas[indice + 1]
+                ),
+                None,
+            )
+            if encabezado is not None:
+                valores = cls._importes_resumen(
+                    lineas, encabezado + 1, encabezado + 4
+                )
+                if len(valores) >= 8:
+                    iva = valores[3]
+                    ingresos_brutos_buenos_aires = valores[6]
+
+        return ImpuestosFactura(
+            factura=cls.numero_factura(texto, archivo),
+            proveedor=proveedor,
+            iva=iva,
+            ingresos_brutos_buenos_aires=ingresos_brutos_buenos_aires,
+            ingresos_brutos_caba=ingresos_brutos_caba,
+            ingresos_brutos_sin_jurisdiccion=ingresos_brutos_sin_jurisdiccion,
+        )
+
+    @staticmethod
+    def _datos_pase(linea: str) -> tuple[date | None, time | None, str | None, int | None]:
+        fecha_pase = None
+        hora_pase = None
+        ubicacion = None
+        cantidad_pasadas = None
+
+        fecha_en_linea = re.search(
+            r"(?<!\d)(\d{2}[/-]\d{2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})(?!\d)",
+            linea,
+        )
+        if fecha_en_linea:
+            valor_fecha = fecha_en_linea.group(1)
+            separador = "-" if "-" in valor_fecha else "/"
+            partes = valor_fecha.split(separador)
+            if len(partes[0]) == 4:
+                anio, mes, dia = map(int, partes)
+            else:
+                dia, mes, anio = map(int, partes)
+                if anio < 100:
+                    anio += 2000
+            try:
+                fecha_pase = date(anio, mes, dia)
+            except ValueError:
+                pass
+
+        hora_en_linea = re.search(
+            r"(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?(?!\d)",
+            linea,
+        )
+        if hora_en_linea:
+            hora, minuto, segundo = hora_en_linea.groups()
+            hora_pase = time(int(hora), int(minuto), int(segundo or 0))
+
+        cantidad = re.search(
+            r"(?:^|\s)(\d+)\s+(?:PEAJE|PASADAS?)\b", linea, re.I
+        )
+        if cantidad is None:
+            cantidad = re.match(r"\s*(\d+)\s+[A-ZÁÉÍÓÚÜÑ]", linea, re.I)
+        if cantidad:
+            cantidad_pasadas = int(cantidad.group(1))
+
+        ubicacion_en_linea = re.search(
+            r"\bPEAJE\s+([A-Z0-9ÁÉÍÓÚÜÑ][A-Z0-9ÁÉÍÓÚÜÑ .'-]*?)"
+            r"-CAT(?:EGOR[IÍ]A)?\.?\s*(\d+)",
+            linea.upper(),
+        )
+        if ubicacion_en_linea is None:
+            ubicacion_en_linea = re.search(
+                r"^\s*\d+\s+([A-Z0-9ÁÉÍÓÚÜÑ][A-Z0-9ÁÉÍÓÚÜÑ .'-]*?)"
+                r"-CAT(?:EGOR[IÍ]A)?\.?\s*(\d+)",
+                linea.upper(),
+            )
+        if ubicacion_en_linea:
+            candidato = ubicacion_en_linea.group(1).strip(" .-")
+            candidato = re.sub(r"^PASADAS?\s+", "", candidato)
+            candidato = candidato.strip(" .-")
+            if candidato and normalizar(candidato) not in {
+                "TELEPASE",
+                "TELEPEAJE",
+            }:
+                ubicacion = f"{candidato} (CAT.{ubicacion_en_linea.group(2)})"
+
+        return fecha_pase, hora_pase, ubicacion, cantidad_pasadas
+
     @staticmethod
     def _conceptos_factura(
         linea: str, proveedor: str
@@ -136,7 +341,14 @@ class ProcesadorPDF:
                 importes_por_tag = cls._prorratear_importe(monto, pesos)
 
             asignados.extend(
-                Movimiento(factura, proveedor, tag, importe_tag, descripcion)
+                Movimiento(
+                    factura,
+                    proveedor,
+                    tag,
+                    importe_tag,
+                    descripcion,
+                    es_pasada=False,
+                )
                 for tag, importe_tag in importes_por_tag.items()
                 if importe_tag != 0
             )
@@ -193,8 +405,21 @@ class ProcesadorPDF:
                     if montos:
                         monto = importe(montos[-1])
                         if monto is not None and monto != 0:
+                            fecha_pase, hora_pase, ubicacion, cantidad = (
+                                self._datos_pase(linea)
+                            )
                             movimientos.append(
-                                Movimiento(factura, proveedor, tag_actual, monto, linea)
+                                Movimiento(
+                                    factura,
+                                    proveedor,
+                                    tag_actual,
+                                    monto,
+                                    linea,
+                                    fecha_pase,
+                                    hora_pase,
+                                    ubicacion,
+                                    cantidad,
+                                )
                             )
             return movimientos
 
@@ -218,6 +443,9 @@ class ProcesadorPDF:
                         monto = importe(montos[-1])
                         if monto is not None:
                             dominio = re.sub(r"\s+", "", patente.group()).upper()
+                            fecha_pase, hora_pase, ubicacion, cantidad = (
+                                self._datos_pase(linea)
+                            )
                             movimientos.append(
                                 Movimiento(
                                     factura,
@@ -225,6 +453,10 @@ class ProcesadorPDF:
                                     "PATENTE:" + dominio,
                                     monto,
                                     linea,
+                                    fecha_pase,
+                                    hora_pase,
+                                    ubicacion,
+                                    cantidad,
                                 )
                             )
                 continue
@@ -234,12 +466,14 @@ class ProcesadorPDF:
                     re.finditer(r"\bSI\d{10,12}\b", linea, re.I)
                 )
                 importes = list(re.finditer(r"-?\d[\d.,]*[.,]\d{2}", linea))
+                inicio_segmento = 0
                 for indice, identificador in enumerate(identificadores):
                     fin_columna = (
                         identificadores[indice + 1].start()
                         if indice + 1 < len(identificadores)
                         else len(linea)
                     )
+                    segmento = linea[inicio_segmento : identificador.start()]
                     importe_columna = next(
                         (
                             coincidencia
@@ -251,9 +485,13 @@ class ProcesadorPDF:
                         None,
                     )
                     if importe_columna is None:
+                        inicio_segmento = identificador.end()
                         continue
                     monto = importe(importe_columna.group())
                     if monto is not None:
+                        fecha_pase, hora_pase, ubicacion, cantidad = (
+                            self._datos_pase(segmento)
+                        )
                         movimientos.append(
                             Movimiento(
                                 factura,
@@ -261,8 +499,13 @@ class ProcesadorPDF:
                                 normalizar_tag(identificador.group()),
                                 monto,
                                 linea,
+                                fecha_pase,
+                                hora_pase,
+                                ubicacion,
+                                cantidad,
                             )
                         )
+                    inicio_segmento = identificador.end()
                 continue
 
             if proveedor == "DEL OESTE":
@@ -278,8 +521,21 @@ class ProcesadorPDF:
             if montos:
                 monto = importe(montos[-1])
                 if monto is not None:
+                    fecha_pase, hora_pase, ubicacion, cantidad = (
+                        self._datos_pase(linea)
+                    )
                     movimientos.append(
-                        Movimiento(factura, proveedor, tag, monto, linea)
+                        Movimiento(
+                            factura,
+                            proveedor,
+                            tag,
+                            monto,
+                            linea,
+                            fecha_pase,
+                            hora_pase,
+                            ubicacion,
+                            cantidad,
+                        )
                     )
         if proveedor in ("AUSA", "AUBASA") and conceptos_factura:
             movimientos.extend(

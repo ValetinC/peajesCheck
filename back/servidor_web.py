@@ -9,6 +9,7 @@ from flask import Flask, jsonify, request, send_file, send_from_directory
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
+from .configuracion import PLANTILLA_PREDETERMINADA
 from .main import Main
 from .utilidades import nombre_salida_mes_actual
 
@@ -44,16 +45,11 @@ def crear_app() -> Flask:
 
     @app.post("/api/procesar")
     def procesar():
-        plantilla = request.files.get("plantilla")
         pdfs = [
             archivo
             for archivo in request.files.getlist("pdfs")
             if archivo.filename
         ]
-        if plantilla is None or not plantilla.filename:
-            return jsonify(error="Selecciona el archivo Excel de plantilla."), 400
-        if Path(plantilla.filename).suffix.casefold() != ".xlsx":
-            return jsonify(error="La plantilla debe ser un archivo .xlsx."), 400
         if not pdfs:
             return jsonify(error="Selecciona al menos un archivo PDF."), 400
 
@@ -61,8 +57,6 @@ def crear_app() -> Flask:
             carpeta_temporal = Path(temporal)
             carpeta_pdfs = carpeta_temporal / "facturas"
             carpeta_pdfs.mkdir()
-            ruta_plantilla = carpeta_temporal / "plantilla.xlsx"
-            plantilla.save(ruta_plantilla)
 
             for archivo in pdfs:
                 nombre = secure_filename(archivo.filename or "")
@@ -89,7 +83,7 @@ def crear_app() -> Flask:
             ruta_salida = carpeta_temporal / nombre_salida_mes_actual()
             argumentos = argparse.Namespace(
                 pdf_dir=str(carpeta_pdfs),
-                plantilla=str(ruta_plantilla),
+                plantilla=str(PLANTILLA_PREDETERMINADA),
                 salida=str(ruta_salida),
             )
             try:
@@ -99,7 +93,15 @@ def crear_app() -> Flask:
                 return jsonify(error=mensaje), 400
             except Exception as exc:
                 app.logger.exception("Falló la generación del Excel desde la interfaz web.")
-                return jsonify(error=f"No se pudo procesar la plantilla o las facturas: {exc}"), 500
+                return (
+                    jsonify(
+                        error=(
+                            "No se pudo procesar la plantilla incluida "
+                            f"o las facturas: {exc}"
+                        )
+                    ),
+                    500,
+                )
 
             if resultado.movimientos_cargados == 0:
                 detalles = "; ".join(

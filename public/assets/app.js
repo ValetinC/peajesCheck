@@ -1,7 +1,5 @@
 const form = document.querySelector("#upload-form");
-const templateInput = document.querySelector("#template-file");
 const pdfInput = document.querySelector("#pdf-files");
-const templateName = document.querySelector("#template-name");
 const pdfCount = document.querySelector("#pdf-count");
 const fileList = document.querySelector("#file-list");
 const dropZone = document.querySelector("#drop-zone");
@@ -20,13 +18,8 @@ function updateFileList() {
       return item;
     }),
   );
-  submitButton.disabled = !templateInput.files.length || !files.length;
+  submitButton.disabled = !files.length;
 }
-
-templateInput.addEventListener("change", () => {
-  templateName.textContent = templateInput.files[0]?.name || "Elegir archivo Excel";
-  updateFileList();
-});
 
 pdfInput.addEventListener("change", updateFileList);
 
@@ -74,10 +67,9 @@ function getDownloadName(response) {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!templateInput.files.length || !pdfInput.files.length) return;
+  if (!pdfInput.files.length) return;
 
   const formData = new FormData();
-  formData.append("plantilla", templateInput.files[0]);
   for (const file of pdfInput.files) formData.append("pdfs", file);
 
   submitButton.disabled = true;

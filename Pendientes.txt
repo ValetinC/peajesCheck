@@ -1,0 +1,5 @@
+1. Incluir el valor impositivo dentro del Excel (IVA, IIBB)
+
+2. Tener registro de ubicación y hora del momento de pase de vehículo
+
+3. Reemplazar la planilla base
