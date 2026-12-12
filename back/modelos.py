@@ -16,6 +16,7 @@ class Movimiento:
     ubicacion: str | None = None
     cantidad_pasadas: int | None = None
     es_pasada: bool = True
+    dominio: str | None = None
 
 
 @dataclass(frozen=True)

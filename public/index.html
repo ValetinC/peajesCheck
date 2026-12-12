@@ -21,8 +21,8 @@
         <p class="eyebrow">GESTIÓN DE FACTURAS</p>
         <h1 id="page-title">Tus facturas, convertidas a Excel.</h1>
         <p class="subtitle">
-          Carga los comprobantes PDF. El sistema usará la plantilla incluida,
-          organizará los movimientos por concesionaria y descargará el libro del mes.
+          Carga comprobantes PDF y, si corresponde, el reporte Excel de Telepeaje.
+          El sistema organizará los movimientos y descargará el libro del mes.
         </p>
       </section>
 
@@ -41,14 +41,32 @@
           <strong>Arrastra tus PDF aquí</strong>
           <span>o <span class="browse-link">selecciónalos desde tu ordenador</span></span>
           <small>Se permiten varios archivos .pdf</small>
-          <input id="pdf-files" name="pdfs" type="file" accept=".pdf,application/pdf" multiple required>
+          <input id="pdf-files" name="pdfs" type="file" accept=".pdf,application/pdf" multiple>
         </label>
         <ul id="file-list" class="file-list" aria-live="polite"></ul>
+        <div class="section-heading">
+          <div>
+            <p class="step-label">OPCIONAL</p>
+            <h2>Reporte de consumos Telepeaje</h2>
+          </div>
+        </div>
+        <label class="drop-zone" for="telepeaje-files">
+          <strong>Selecciona uno o varios reportes Excel .xlsx</strong>
+          <span id="telepeaje-names">No se seleccionaron archivos</span>
+          <input
+            id="telepeaje-files"
+            name="telepeajes"
+            type="file"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            multiple
+          >
+        </label>
         <p class="template-note">
           Plantilla incluida: <strong>PEAJES NOVIEMBRE 2026.xlsx</strong>
         </p>
 
         <button id="submit-button" class="submit-button" type="submit" disabled>
+          <span class="button-progress" aria-hidden="true"></span>
           <span class="button-label">Generar y descargar Excel</span>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 18v2h14v-2"/></svg>
         </button>

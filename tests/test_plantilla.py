@@ -1,8 +1,10 @@
 import argparse
 import unittest
+from datetime import datetime
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from openpyxl import Workbook, load_workbook
@@ -29,6 +31,13 @@ class PlantillaIncluidaTest(unittest.TestCase):
             PLANTILLA_PREDETERMINADA,
         )
         self.assertTrue(PLANTILLA_PREDETERMINADA.is_file())
+        argumentos_telepeaje = Main.crear_argumentos().parse_args(
+            ["--telepeaje-xlsx", "resumen-1.xlsx", "resumen-2.xlsx"]
+        )
+        self.assertEqual(
+            argumentos_telepeaje.telepeaje_xlsx,
+            ["resumen-1.xlsx", "resumen-2.xlsx"],
+        )
 
     def test_la_plantilla_admite_impuestos_y_detalle_de_pasadas(self) -> None:
         libro = load_workbook(PLANTILLA_PREDETERMINADA)
@@ -200,15 +209,143 @@ class PlantillaIncluidaTest(unittest.TestCase):
             resumen = libro["RESUMEN CUENTAS"]
             self.assertIsNone(resumen.cell(2, 3).value)
             self.assertEqual(resumen.cell(20, 1).value, tag)
-            self.assertEqual(resumen.cell(20, 2).value, Decimal("300"))
-            self.assertEqual(resumen.cell(20, 3).value, Decimal("30.00"))
-            self.assertEqual(resumen.cell(20, 4).value, Decimal("330.00"))
-            self.assertEqual(resumen.cell(20, 5).value, Decimal("3.00"))
-            self.assertEqual(resumen.cell(20, 6).value, Decimal("21.00"))
-            self.assertEqual(resumen.cell(20, 7).value, Decimal("354.00"))
-            self.assertEqual(resumen.cell(3, 2).value, "=SUBTOTAL(9,$B$20:$B$1048576)")
+            self.assertEqual(resumen.cell(20, 2).value, Decimal("330.00"))
+            self.assertEqual(resumen.cell(20, 3).value, Decimal("0"))
+            self.assertEqual(resumen.cell(20, 4).value, Decimal("0"))
+            self.assertEqual(resumen.cell(20, 5).value, Decimal("0"))
+            self.assertEqual(resumen.cell(20, 6).value, Decimal("0"))
+            self.assertEqual(resumen.cell(20, 7).value, Decimal("0"))
+            self.assertEqual(resumen.cell(20, 8).value, Decimal("0"))
+            self.assertEqual(resumen.cell(20, 9).value, Decimal("0"))
+            self.assertEqual(resumen.cell(20, 10).value, Decimal("300"))
+            self.assertEqual(resumen.cell(20, 11).value, Decimal("30.00"))
+            self.assertEqual(resumen.cell(20, 12).value, Decimal("330.00"))
+            self.assertEqual(resumen.cell(20, 13).value, Decimal("3.00"))
+            self.assertEqual(resumen.cell(20, 14).value, Decimal("21.00"))
+            self.assertEqual(resumen.cell(20, 15).value, Decimal("354.00"))
+            self.assertEqual(resumen.cell(3, 2).value, "=SUBTOTAL(9,$J$20:$J$1048576)")
+            self.assertEqual(
+                {resumen.cell(20, columna).number_format for columna in range(2, 16)},
+                {"$#,##0.00"},
+            )
         finally:
             libro.close()
+
+    def test_resumen_muestra_iibb_identificado_aunque_telepeaje_no_tenga_iibb(
+        self,
+    ) -> None:
+        libro = load_workbook(PLANTILLA_PREDETERMINADA)
+        try:
+            cuentas = LibroExcel.cargar_cuentas(libro)
+            tag = "094232"
+            movimientos = [
+                Movimiento("FA-1", "AUSA", tag, Decimal("100"), "Pase AUSA"),
+                Movimiento(
+                    "TELE-1",
+                    "TELEPEAJE",
+                    tag,
+                    Decimal("200"),
+                    "Pase Telepeaje",
+                ),
+            ]
+            impuestos = [
+                ImpuestosFactura(
+                    "FA-1",
+                    "AUSA",
+                    Decimal("21"),
+                    Decimal("3"),
+                    None,
+                )
+            ]
+
+            LibroExcel.actualizar_resumen_cuentas(
+                libro,
+                movimientos,
+                cuentas,
+                {},
+                impuestos,
+            )
+            LibroExcel.limpiar_consumos(libro)
+            LibroExcel.cargar_movimientos(
+                libro,
+                movimientos,
+                {},
+                impuestos,
+                cuentas,
+            )
+
+            resumen = libro["RESUMEN CUENTAS"]
+            columnas_resumen = LibroExcel._columnas_encabezado(resumen, 19)
+            self.assertEqual(
+                resumen.cell(20, columnas_resumen["IIBB"]).value,
+                Decimal("3.00"),
+            )
+            self.assertIn(
+                "IIBB parcial",
+                resumen.cell(20, columnas_resumen["OBSERVACIONES"]).value,
+            )
+
+            telepeaje = libro["TELEPEAJE"]
+            columnas_telepeaje = LibroExcel._columnas_encabezado(telepeaje, 19)
+            self.assertIsNone(
+                telepeaje.cell(20, columnas_telepeaje["IIBB"]).value
+            )
+        finally:
+            libro.close()
+
+    def test_calcula_iva_telepeaje_al_21_por_ciento_sin_estimar_iibb(
+        self,
+    ) -> None:
+        movimientos = [
+            Movimiento("MUESTRA-1", "CEAMSE", "111111", Decimal("100"), ""),
+            Movimiento("MUESTRA-2", "DEL SOL", "222222", Decimal("300"), ""),
+            Movimiento("TELE-1", "TELEPEAJE", "333333", Decimal("200"), ""),
+        ]
+        impuestos = [
+            ImpuestosFactura(
+                "MUESTRA-1",
+                "CEAMSE",
+                Decimal("10.5"),
+                Decimal("10"),
+                None,
+            ),
+            ImpuestosFactura(
+                "MUESTRA-2",
+                "DEL SOL",
+                Decimal("31.5"),
+                Decimal("15"),
+                None,
+            ),
+        ]
+
+        importes = LibroExcel._calcular_importes_movimientos(movimientos, impuestos)
+
+        self.assertEqual(
+            importes[2],
+            (
+                Decimal("0"),
+                Decimal("200"),
+                None,
+                Decimal("42.00"),
+                Decimal("242.00"),
+            ),
+        )
+
+    def test_calcula_iva_telepeaje_al_21_por_ciento_sin_muestras(self) -> None:
+        movimiento = Movimiento(
+            "TELE-1",
+            "TELEPEAJE",
+            "333333",
+            Decimal("200"),
+            "",
+        )
+
+        importes = LibroExcel._calcular_importes_movimientos([movimiento], [])
+
+        self.assertEqual(
+            importes[0],
+            (Decimal("0"), Decimal("200"), None, Decimal("42.00"), Decimal("242.00")),
+        )
 
     def test_escribe_en_excel_ubicaciones_de_detalles_del_sol(self) -> None:
         libro = load_workbook(PLANTILLA_PREDETERMINADA)
@@ -404,6 +541,130 @@ class PlantillaIncluidaTest(unittest.TestCase):
             {formato_monetario},
         )
 
+    def test_importa_reporte_telepeaje_y_colorea_por_patente_registrada(self) -> None:
+        with TemporaryDirectory() as directorio:
+            carpeta = Path(directorio)
+            ruta_plantilla = carpeta / "plantilla.xlsx"
+            plantilla = load_workbook(PLANTILLA_PREDETERMINADA)
+            try:
+                cuentas = plantilla["CUENTAS"]
+                fila_cuenta = cuentas.max_row + 1
+                for columna, valor in enumerate(
+                    ("000001", "000001", "AB781LJ", 1, "Chofer", "Camión"),
+                    start=1,
+                ):
+                    cuentas.cell(fila_cuenta, columna).value = valor
+                plantilla.save(ruta_plantilla)
+            finally:
+                plantilla.close()
+
+            ruta_reporte_1 = carpeta / "consumos-1.xlsx"
+            ruta_reporte_2 = carpeta / "consumos-2.xlsx"
+            reporte = Workbook()
+            hoja_reporte = reporte.active
+            hoja_reporte.title = "RESULTADO_1"
+            hoja_reporte.append(
+                [
+                    "index",
+                    "Tipo",
+                    "Contrato",
+                    "Tipo Tag",
+                    "Tag Nº",
+                    "Dominio",
+                    "Concesion",
+                    "Estación",
+                    "Vía",
+                    "Ascendente",
+                    "Antena",
+                    "Fecha",
+                    "Importe Original",
+                    "Descuento Aplicado",
+                    "Descuento Importe",
+                    "Importe Final",
+                ]
+            )
+            hoja_reporte.append(
+                [
+                    0,
+                    "Peaje",
+                    2319106,
+                    "SI90",
+                    99999101,
+                    "AB781LJ",
+                    "CORREDOR VIAL 5 S.A.U.",
+                    "OLIVERA - RUTA 5 KM. 86",
+                    "VIA 09",
+                    "Si",
+                    "Si",
+                    datetime(2026, 10, 13, 14, 14, 34),
+                    7148.39,
+                    None,
+                    0,
+                    7148.39,
+                ]
+            )
+            reporte.save(ruta_reporte_1)
+            hoja_reporte.delete_rows(2, 1)
+            hoja_reporte.append(
+                [
+                    1,
+                    "Peaje",
+                    2319106,
+                    "SI90",
+                    99999102,
+                    "ZZ999ZZ",
+                    "RUTAS SUR ATLANTICO S.A.",
+                    "AGÜERO - AU.RICCHIERI KM 15,80",
+                    "VIA 38",
+                    "Si",
+                    "Si",
+                    datetime(2026, 10, 14, 1, 10, 18),
+                    6195.30,
+                    None,
+                    0,
+                    6195.30,
+                ]
+            )
+            reporte.save(ruta_reporte_2)
+            reporte.close()
+
+            ruta_salida = carpeta / "salida.xlsx"
+            resultado = Main.ejecutar(
+                argparse.Namespace(
+                    pdf_dir=str(carpeta / "sin-pdfs"),
+                    plantilla=str(ruta_plantilla),
+                    salida=str(ruta_salida),
+                    telepeaje_xlsx=[str(ruta_reporte_1), str(ruta_reporte_2)],
+                )
+            )
+
+            self.assertEqual(resultado.movimientos_cargados, 2)
+            libro_salida = load_workbook(ruta_salida, data_only=True)
+            try:
+                resumen = libro_salida["RESUMEN CUENTAS"]
+                telepeaje = libro_salida["TELEPEAJE"]
+                self.assertEqual(resumen.cell(20, 1).value, "999101")
+                self.assertEqual(resumen.cell(20, 9).value, 7148.39)
+                self.assertEqual(resumen.cell(20, 16).value, "AB781LJ")
+                self.assertTrue(
+                    resumen.cell(20, 1).fill.fgColor.rgb.endswith("C6EFCE")
+                )
+                self.assertEqual(resumen.cell(21, 1).value, "999102")
+                self.assertEqual(resumen.cell(21, 9).value, 6195.3)
+                self.assertEqual(resumen.cell(21, 16).value, "ZZ999ZZ")
+                self.assertTrue(
+                    resumen.cell(21, 1).fill.fgColor.rgb.endswith("FFC7CE")
+                )
+                self.assertEqual(telepeaje.cell(20, 1).value, "2319106")
+                self.assertEqual(telepeaje.cell(20, 3).value, 7148.39)
+                self.assertEqual(telepeaje.cell(20, 9).value, "AB781LJ")
+                self.assertEqual(
+                    telepeaje.cell(20, 12).value,
+                    "OLIVERA - RUTA 5 KM. 86",
+                )
+            finally:
+                libro_salida.close()
+
     def test_la_interfaz_web_procesa_pdf_sin_subir_plantilla(self) -> None:
         app = crear_app()
         app.testing = True
@@ -428,3 +689,34 @@ class PlantillaIncluidaTest(unittest.TestCase):
         self.assertEqual(respuesta.status_code, 200)
         argumentos = ejecutar.call_args.args[0]
         self.assertEqual(argumentos.plantilla, str(PLANTILLA_PREDETERMINADA))
+
+    def test_la_interfaz_web_acepta_reporte_telepeaje_sin_pdf(self) -> None:
+        app = crear_app()
+        app.testing = True
+
+        def simular_procesamiento(
+            argumentos: argparse.Namespace,
+        ) -> ResultadoProcesamiento:
+            rutas_reportes = [Path(ruta) for ruta in argumentos.telepeaje_xlsx]
+            self.assertEqual(len(rutas_reportes), 2)
+            self.assertTrue(all(ruta.is_file() for ruta in rutas_reportes))
+            salida = Path(argumentos.salida)
+            salida.write_bytes(b"excel de prueba")
+            return ResultadoProcesamiento(salida, 1, 0, ())
+
+        with patch(
+            "back.servidor_web.Main.ejecutar",
+            side_effect=simular_procesamiento,
+        ):
+            respuesta = app.test_client().post(
+                "/api/procesar",
+                data={
+                    "telepeajes": [
+                        (BytesIO(b"PK\x03\x04"), "consumos-1.xlsx"),
+                        (BytesIO(b"PK\x03\x04"), "consumos-2.xlsx"),
+                    ]
+                },
+                content_type="multipart/form-data",
+            )
+
+        self.assertEqual(respuesta.status_code, 200)

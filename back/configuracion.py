@@ -57,6 +57,7 @@ FILAS_ENCABEZADO = {
     "CORREDORES VIALES": 19,
     "DE LAS SIERRAS": 19,
     "SANTA FE": 19,
+    "TELEPEAJE": 19,
 }
 
 COLUMNAS_PROVEEDOR = {
@@ -68,4 +69,5 @@ COLUMNAS_PROVEEDOR = {
     "CORREDORES VIALES": (1, 2, 3, 9, 10),
     "DE LAS SIERRAS": (1, 2, 3, 9, 10),
     "SANTA FE": (1, 2, 3, 9, 10),
+    "TELEPEAJE": (1, 2, 3, 9, 10),
 }

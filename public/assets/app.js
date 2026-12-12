@@ -1,8 +1,10 @@
 const form = document.querySelector("#upload-form");
 const pdfInput = document.querySelector("#pdf-files");
+const telepeajeInput = document.querySelector("#telepeaje-files");
 const pdfCount = document.querySelector("#pdf-count");
 const fileList = document.querySelector("#file-list");
 const dropZone = document.querySelector("#drop-zone");
+const telepeajeNames = document.querySelector("#telepeaje-names");
 const submitButton = document.querySelector("#submit-button");
 const buttonLabel = submitButton.querySelector(".button-label");
 const statusMessage = document.querySelector("#status");
@@ -18,10 +20,14 @@ function updateFileList() {
       return item;
     }),
   );
-  submitButton.disabled = !files.length;
+  telepeajeNames.textContent = telepeajeInput.files.length
+    ? Array.from(telepeajeInput.files, (file) => file.name).join(", ")
+    : "No se seleccionaron archivos";
+  submitButton.disabled = !files.length && !telepeajeInput.files.length;
 }
 
 pdfInput.addEventListener("change", updateFileList);
+telepeajeInput.addEventListener("change", updateFileList);
 
 for (const eventName of ["dragenter", "dragover"]) {
   dropZone.addEventListener(eventName, (event) => {
@@ -67,14 +73,19 @@ function getDownloadName(response) {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!pdfInput.files.length) return;
+  if (!pdfInput.files.length && !telepeajeInput.files.length) return;
 
   const formData = new FormData();
   for (const file of pdfInput.files) formData.append("pdfs", file);
+  for (const file of telepeajeInput.files) {
+    formData.append("telepeajes", file);
+  }
 
   submitButton.disabled = true;
-  buttonLabel.textContent = "Procesando facturas…";
-  statusMessage.hidden = true;
+  submitButton.classList.add("is-processing");
+  submitButton.setAttribute("aria-busy", "true");
+  buttonLabel.textContent = "Generando Excel…";
+  showStatus("Generando el Excel. Esto puede tardar unos momentos.");
   statusMessage.classList.remove("error");
 
   try {
@@ -119,6 +130,8 @@ form.addEventListener("submit", async (event) => {
     showStatus(message, true);
   } finally {
     buttonLabel.textContent = "Generar y descargar Excel";
+    submitButton.classList.remove("is-processing");
+    submitButton.removeAttribute("aria-busy");
     updateFileList();
   }
 });

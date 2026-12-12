@@ -50,8 +50,18 @@ def crear_app() -> Flask:
             for archivo in request.files.getlist("pdfs")
             if archivo.filename
         ]
-        if not pdfs:
-            return jsonify(error="Selecciona al menos un archivo PDF."), 400
+        telepeajes = [
+            archivo
+            for archivo in (
+                request.files.getlist("telepeajes")
+                + request.files.getlist("telepeaje")
+            )
+            if archivo.filename
+        ]
+        if not pdfs and not telepeajes:
+            return jsonify(
+                error="Selecciona al menos un PDF o un reporte Excel de Telepeaje."
+            ), 400
 
         with TemporaryDirectory(prefix="clasificador-peajes-web-") as temporal:
             carpeta_temporal = Path(temporal)
@@ -80,11 +90,35 @@ def crear_app() -> Flask:
                     indice_duplicado += 1
                 archivo.save(destino)
 
+            rutas_telepeaje = []
+            for telepeaje in telepeajes:
+                nombre = secure_filename(telepeaje.filename or "")
+                if not nombre or Path(nombre).suffix.casefold() != ".xlsx":
+                    return jsonify(
+                        error="El reporte de Telepeaje debe ser un archivo .xlsx."
+                    ), 400
+                encabezado = telepeaje.stream.read(4)
+                telepeaje.stream.seek(0)
+                if not encabezado.startswith(b"PK"):
+                    return jsonify(
+                        error=f"El archivo '{nombre}' no parece ser un Excel .xlsx válido."
+                    ), 400
+                ruta_telepeaje = carpeta_temporal / nombre
+                indice_duplicado = 2
+                while ruta_telepeaje.exists():
+                    ruta_telepeaje = carpeta_temporal / (
+                        f"{Path(nombre).stem}_{indice_duplicado}{Path(nombre).suffix}"
+                    )
+                    indice_duplicado += 1
+                telepeaje.save(ruta_telepeaje)
+                rutas_telepeaje.append(str(ruta_telepeaje))
+
             ruta_salida = carpeta_temporal / nombre_salida_mes_actual()
             argumentos = argparse.Namespace(
                 pdf_dir=str(carpeta_pdfs),
                 plantilla=str(PLANTILLA_PREDETERMINADA),
                 salida=str(ruta_salida),
+                telepeaje_xlsx=rutas_telepeaje or None,
             )
             try:
                 resultado = Main.ejecutar(argumentos)
@@ -109,7 +143,10 @@ def crear_app() -> Flask:
                     for archivo, mensaje in resultado.errores
                 )
                 return jsonify(
-                    error="No se encontraron movimientos válidos en los PDF.",
+                    error=(
+                        "No se encontraron movimientos válidos en los PDF ni "
+                        "en el reporte Telepeaje."
+                    ),
                     detalles=detalles,
                 ), 422
 

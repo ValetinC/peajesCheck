@@ -352,6 +352,8 @@ h1 {
 }
 
 .submit-button {
+  position: relative;
+  overflow: hidden;
   display: flex;
   width: 100%;
   min-height: 48px;
@@ -379,6 +381,59 @@ h1 {
   box-shadow: none;
   cursor: not-allowed;
   opacity: 0.48;
+}
+
+.button-progress {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.button-progress::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  background: rgba(255, 255, 255, 0.24);
+  content: "";
+  transform: translateX(-105%);
+}
+
+.submit-button.is-processing:disabled {
+  cursor: progress;
+  opacity: 1;
+}
+
+.submit-button.is-processing .button-progress {
+  opacity: 1;
+}
+
+.submit-button.is-processing .button-progress::before {
+  animation: submit-progress 1.4s ease-in-out infinite;
+}
+
+.submit-button.is-processing .button-label {
+  position: relative;
+}
+
+.submit-button.is-processing svg {
+  display: none;
+}
+
+@keyframes submit-progress {
+  to {
+    transform: translateX(290%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .submit-button.is-processing .button-progress::before {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.16);
+    animation: none;
+    transform: none;
+  }
 }
 
 .submit-button svg {

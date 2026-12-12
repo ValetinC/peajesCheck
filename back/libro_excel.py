@@ -91,10 +91,11 @@ class LibroExcel:
                 iibb_por_movimiento[indice] = iibb
                 iva_por_movimiento[indice] = iva
 
-        resultado = []
+        cef_por_movimiento: list[Decimal] = []
+        netos_por_movimiento: list[Decimal] = []
         tasa_cef = Decimal("0.10")
         proveedores_con_cef = {"AUSA", "AUBASA", "DEL OESTE"}
-        for indice, movimiento in enumerate(movimientos):
+        for movimiento in movimientos:
             cef = (
                 (movimiento.importe * tasa_cef).quantize(
                     Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -102,9 +103,19 @@ class LibroExcel:
                 if movimiento.proveedor in proveedores_con_cef
                 else Decimal(0)
             )
-            importe_neto = movimiento.importe + cef
+            cef_por_movimiento.append(cef)
+            netos_por_movimiento.append(movimiento.importe + cef)
+
+        resultado = []
+        for indice, movimiento in enumerate(movimientos):
+            cef = cef_por_movimiento[indice]
+            importe_neto = netos_por_movimiento[indice]
             iibb = iibb_por_movimiento[indice]
             iva = iva_por_movimiento[indice]
+            if movimiento.proveedor == "TELEPEAJE" and iva is None:
+                iva = (importe_neto * Decimal("0.21")).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
             total = importe_neto + (iibb or Decimal(0)) + (iva or Decimal(0))
             resultado.append((cef, importe_neto, iibb, iva, total))
         return resultado
@@ -131,10 +142,56 @@ class LibroExcel:
         if columna_importe is None:
             return
         formato = hoja.cell(fila, columna_importe).number_format
-        for nombre in ("IMPORTE", "CEF", "IMPORTENETO", "IIBB", "IVA", "TOTAL"):
+        if formato in ("", "General", "@"):
+            formato = "$#,##0.00"
+        nombres_monetarios = (
+            "AUSA",
+            "AUBASA",
+            "DELOESTE",
+            "CEAMSE",
+            "DELSOL",
+            "CORREDORESVIALES",
+            "DELASSIERRAS",
+            "SANTAFE",
+            "TELEPEAJE",
+            "IMPORTE",
+            "CEF",
+            "IMPORTENETO",
+            "IIBB",
+            "IVA",
+            "TOTAL",
+        )
+        for nombre in nombres_monetarios:
             columna = columnas.get(nombre)
             if columna is not None:
                 hoja.cell(fila, columna).number_format = formato
+
+    @staticmethod
+    def _colorear_tag(
+        hoja,
+        fila: int,
+        columna: int,
+        tag: object,
+        dominio: object,
+        cuentas: dict[str, CuentaVehiculo],
+    ) -> None:
+        if normalizar_tag(tag) in cuentas:
+            return
+        dominios_registrados = {
+            normalizar(cuenta.dominio)
+            for cuenta in cuentas.values()
+            if cuenta.dominio
+        }
+        registrado = bool(dominio) and normalizar(dominio) in dominios_registrados
+        celda = hoja.cell(fila, columna)
+        celda.fill = PatternFill(
+            fill_type="solid",
+            fgColor="C6EFCE" if registrado else "FFC7CE",
+        )
+        celda.font = Font(
+            color="006100" if registrado else "9C0006",
+            bold=True,
+        )
 
     @staticmethod
     def _actualizar_resumen_planilla(
@@ -209,9 +266,12 @@ class LibroExcel:
             neto_total = sum((importes[indice][1] for indice in indices), Decimal(0))
             iibb_valores = [importes[indice][2] for indice in indices]
             iva_valores = [importes[indice][3] for indice in indices]
+            iibb_identificados = [
+                valor for valor in iibb_valores if valor is not None
+            ]
             iibb_total = (
-                sum((valor for valor in iibb_valores if valor is not None), Decimal(0))
-                if all(valor is not None for valor in iibb_valores)
+                sum(iibb_identificados, Decimal(0))
+                if iibb_identificados
                 else None
             )
             iva_total = (
@@ -228,6 +288,10 @@ class LibroExcel:
             )
             if iibb_total is None:
                 observaciones.append("IIBB no identificado en la factura.")
+            elif len(iibb_identificados) < len(iibb_valores):
+                observaciones.append(
+                    "IIBB parcial; no identificado en todas las facturas."
+                )
             if iva_total is None:
                 observaciones.append("IVA no identificado en la factura.")
 
@@ -242,13 +306,53 @@ class LibroExcel:
                 "DOMINIO": (
                     cuenta.dominio
                     if cuenta is not None and cuenta.dominio
-                    else mapa_vehiculos.get(normalizar_tag(tag))
+                    else next(
+                        (
+                            movimiento.dominio
+                            for movimiento in movimientos_tag
+                            if movimiento.dominio
+                        ),
+                        None,
+                    )
+                    or mapa_vehiculos.get(normalizar_tag(tag))
                 ),
                 "CENTRODECOSTO": cuenta.cuenta if cuenta is not None else None,
                 "OBSERVACIONES": "; ".join(observaciones) or None,
             }
             for nombre, valor in valores.items():
                 hoja.cell(fila, columnas[nombre]).value = valor
+            LibroExcel._colorear_tag(
+                hoja,
+                fila,
+                columnas["TAGNUMERO"],
+                valores["TAGNUMERO"],
+                valores["DOMINIO"],
+                cuentas,
+            )
+            lugares = (
+                "AUSA",
+                "AUBASA",
+                "DELOESTE",
+                "CEAMSE",
+                "DELSOL",
+                "CORREDORESVIALES",
+                "DELASSIERRAS",
+                "SANTAFE",
+                "TELEPEAJE",
+            )
+            for lugar in lugares:
+                columna_lugar = columnas.get(lugar)
+                if columna_lugar is None:
+                    continue
+                total_lugar = sum(
+                    (
+                        importes[indice][1]
+                        for indice in indices
+                        if normalizar(movimientos[indice].proveedor) == lugar
+                    ),
+                    Decimal(0),
+                )
+                hoja.cell(fila, columna_lugar).value = total_lugar
             columna_vehiculos = LibroExcel._columna_vehiculos(columnas)
             if columna_vehiculos is not None:
                 hoja.cell(fila, columna_vehiculos).value = observacion_cuenta
@@ -367,7 +471,8 @@ class LibroExcel:
                     movimiento.proveedor,
                     movimiento.factura,
                     movimiento.tag,
-                    mapa.get(movimiento.tag),
+                    mapa.get(normalizar_tag(movimiento.tag))
+                    or movimiento.dominio,
                     movimiento.fecha_pase,
                     movimiento.hora_pase,
                     movimiento.ubicacion,
@@ -867,17 +972,30 @@ class LibroExcel:
         duplicados_por_factura: dict[
             tuple[str, str], dict[tuple[str, str], int]
         ] = {}
+
+        def clave_duplicado(movimiento: Movimiento) -> tuple[str, str]:
+            etiqueta_tag = normalizar_tag(movimiento.tag) or movimiento.tag.strip()
+            etiqueta_ubicacion = normalizar(movimiento.ubicacion)
+            if movimiento.proveedor == "TELEPEAJE":
+                etiqueta_ubicacion += (
+                    movimiento.fecha_pase.isoformat()
+                    if movimiento.fecha_pase
+                    else ""
+                )
+                etiqueta_ubicacion += (
+                    movimiento.hora_pase.isoformat()
+                    if movimiento.hora_pase
+                    else ""
+                )
+            return etiqueta_tag, etiqueta_ubicacion
+
         for movimiento in movimientos:
             clave_factura = LibroExcel._clave_factura(
                 movimiento.proveedor, movimiento.factura
             )
-            etiqueta_tag = normalizar_tag(movimiento.tag) or movimiento.tag.strip()
-            etiqueta_ubicacion = normalizar(movimiento.ubicacion)
             duplicados = duplicados_por_factura.setdefault(clave_factura, {})
-            clave_duplicado = (etiqueta_tag, etiqueta_ubicacion)
-            duplicados[clave_duplicado] = (
-                duplicados.get(clave_duplicado, 0) + 1
-            )
+            etiqueta = clave_duplicado(movimiento)
+            duplicados[etiqueta] = duplicados.get(etiqueta, 0) + 1
 
         siguientes_filas: dict[str, int] = {}
         sin_mapeo = 0
@@ -918,6 +1036,7 @@ class LibroExcel:
                 cuenta.dominio
                 if cuenta is not None and cuenta.dominio
                 else mapa.get(normalizar_tag(movimiento.tag))
+                or movimiento.dominio
             )
             cef, importe_neto, iibb, iva, total = importes[indice]
             valores: dict[str, object] = {
@@ -931,10 +1050,22 @@ class LibroExcel:
                 "TOTAL": total,
                 "DOMINIO": patente,
                 "CENTRODECOSTO": cuenta.cuenta if cuenta is not None else None,
-                "OBSERVACIONES": None,
+                "OBSERVACIONES": (
+                    movimiento.descripcion
+                    if proveedor == "TELEPEAJE"
+                    else None
+                ),
             }
             for nombre, valor in valores.items():
                 hoja.cell(fila, columnas[nombre]).value = valor
+            LibroExcel._colorear_tag(
+                hoja,
+                fila,
+                columnas["TAGNUMERO"],
+                movimiento.tag,
+                patente,
+                cuentas or {},
+            )
             columna_ubicacion = columnas.get("UBICACION")
             if columna_ubicacion is not None:
                 hoja.cell(fila, columna_ubicacion).value = movimiento.ubicacion
@@ -948,11 +1079,9 @@ class LibroExcel:
             clave_factura = LibroExcel._clave_factura(
                 movimiento.proveedor, movimiento.factura
             )
-            etiqueta_tag = normalizar_tag(movimiento.tag) or movimiento.tag.strip()
-            etiqueta_ubicacion = normalizar(movimiento.ubicacion)
-            clave_duplicado = (etiqueta_tag, etiqueta_ubicacion)
+            etiqueta = clave_duplicado(movimiento)
             duplicado = (
-                duplicados_por_factura[clave_factura][clave_duplicado] > 1
+                duplicados_por_factura[clave_factura][etiqueta] > 1
             )
             celda_duplicado = hoja.cell(fila, columnas["DUPLICADO"])
             celda_duplicado.value = "SI" if duplicado else "NO"
