@@ -9,25 +9,58 @@ const submitButton = document.querySelector("#submit-button");
 const buttonLabel = submitButton.querySelector(".button-label");
 const statusMessage = document.querySelector("#status");
 
+let pdfFiles = [];
+let telepeajeFiles = [];
+
+function identifyFile(file) {
+  return `${file.name}\u0000${file.size}\u0000${file.lastModified}`;
+}
+
+function mergeFiles(existingFiles, newFiles) {
+  const knownFiles = new Set(existingFiles.map(identifyFile));
+  const mergedFiles = [...existingFiles];
+  for (const file of newFiles) {
+    const identity = identifyFile(file);
+    if (knownFiles.has(identity)) continue;
+    knownFiles.add(identity);
+    mergedFiles.push(file);
+  }
+  return mergedFiles;
+}
+
+function setInputFiles(input, files) {
+  const transfer = new DataTransfer();
+  for (const file of files) transfer.items.add(file);
+  input.files = transfer.files;
+}
+
 function updateFileList() {
-  const files = Array.from(pdfInput.files);
-  pdfCount.textContent = `${files.length} ${files.length === 1 ? "archivo" : "archivos"}`;
+  pdfCount.textContent = `${pdfFiles.length} ${pdfFiles.length === 1 ? "archivo" : "archivos"}`;
   fileList.replaceChildren(
-    ...files.map((file) => {
+    ...pdfFiles.map((file) => {
       const item = document.createElement("li");
       item.textContent = file.name;
       item.title = file.name;
       return item;
     }),
   );
-  telepeajeNames.textContent = telepeajeInput.files.length
-    ? Array.from(telepeajeInput.files, (file) => file.name).join(", ")
+  telepeajeNames.textContent = telepeajeFiles.length
+    ? telepeajeFiles.map((file) => file.name).join(", ")
     : "No se seleccionaron archivos";
-  submitButton.disabled = !files.length && !telepeajeInput.files.length;
+  submitButton.disabled = !pdfFiles.length && !telepeajeFiles.length;
 }
 
-pdfInput.addEventListener("change", updateFileList);
-telepeajeInput.addEventListener("change", updateFileList);
+pdfInput.addEventListener("change", () => {
+  pdfFiles = mergeFiles(pdfFiles, Array.from(pdfInput.files));
+  setInputFiles(pdfInput, pdfFiles);
+  updateFileList();
+});
+
+telepeajeInput.addEventListener("change", () => {
+  telepeajeFiles = mergeFiles(telepeajeFiles, Array.from(telepeajeInput.files));
+  setInputFiles(telepeajeInput, telepeajeFiles);
+  updateFileList();
+});
 
 for (const eventName of ["dragenter", "dragover"]) {
   dropZone.addEventListener(eventName, (event) => {
@@ -51,9 +84,8 @@ dropZone.addEventListener("drop", (event) => {
     showStatus("Suelta archivos con extensión PDF.", true);
     return;
   }
-  const transfer = new DataTransfer();
-  for (const file of files) transfer.items.add(file);
-  pdfInput.files = transfer.files;
+  pdfFiles = mergeFiles(pdfFiles, files);
+  setInputFiles(pdfInput, pdfFiles);
   updateFileList();
 });
 
@@ -73,11 +105,11 @@ function getDownloadName(response) {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!pdfInput.files.length && !telepeajeInput.files.length) return;
+  if (!pdfFiles.length && !telepeajeFiles.length) return;
 
   const formData = new FormData();
-  for (const file of pdfInput.files) formData.append("pdfs", file);
-  for (const file of telepeajeInput.files) {
+  for (const file of pdfFiles) formData.append("pdfs", file);
+  for (const file of telepeajeFiles) {
     formData.append("telepeajes", file);
   }
 

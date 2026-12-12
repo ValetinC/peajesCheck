@@ -647,7 +647,10 @@ class PlantillaIncluidaTest(unittest.TestCase):
                 self.assertEqual(resumen.cell(20, 9).value, 7148.39)
                 self.assertEqual(resumen.cell(20, 16).value, "AB781LJ")
                 self.assertTrue(
-                    resumen.cell(20, 1).fill.fgColor.rgb.endswith("C6EFCE")
+                    resumen.cell(20, 1).fill.fgColor.rgb.endswith("FFEB9C")
+                )
+                self.assertTrue(
+                    resumen.cell(20, 1).font.color.rgb.endswith("9C6500")
                 )
                 self.assertEqual(resumen.cell(21, 1).value, "999102")
                 self.assertEqual(resumen.cell(21, 9).value, 6195.3)

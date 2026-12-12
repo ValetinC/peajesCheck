@@ -186,10 +186,10 @@ class LibroExcel:
         celda = hoja.cell(fila, columna)
         celda.fill = PatternFill(
             fill_type="solid",
-            fgColor="C6EFCE" if registrado else "FFC7CE",
+            fgColor="FFEB9C" if registrado else "FFC7CE",
         )
         celda.font = Font(
-            color="006100" if registrado else "9C0006",
+            color="9C6500" if registrado else "9C0006",
             bold=True,
         )
 
