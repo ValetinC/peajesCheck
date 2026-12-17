@@ -111,6 +111,12 @@ class Main:
 
         libro = load_workbook(plantilla)
         libro_valores = load_workbook(plantilla, data_only=True)
+        cuentas_web = getattr(args, "cuentas", None)
+        if cuentas_web is not None:
+            if not isinstance(cuentas_web, list):
+                raise SystemExit("Las cuentas enviadas desde la interfaz no son válidas.")
+            LibroExcel.reemplazar_cuentas(libro, cuentas_web)
+            LibroExcel.reemplazar_cuentas(libro_valores, cuentas_web)
         mapa = LibroExcel.cargar_mapa_vehiculos(libro_valores)
         cuentas = LibroExcel.cargar_cuentas(libro_valores)
         libro_valores.close()

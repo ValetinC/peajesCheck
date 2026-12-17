@@ -11,6 +11,7 @@ const statusMessage = document.querySelector("#status");
 
 let pdfFiles = [];
 let telepeajeFiles = [];
+let cuentas = [];
 
 function identifyFile(file) {
   return `${file.name}\u0000${file.size}\u0000${file.lastModified}`;
@@ -103,6 +104,39 @@ function getDownloadName(response) {
   return plainName ? plainName[1] : "PEAJES.xlsx";
 }
 
+async function loadAccounts() {
+  const stored = localStorage.getItem("clasificador_peajes_cuentas");
+  let hasStoredAccounts = false;
+  if (stored) {
+    try {
+      const parsed = JSON.parse(stored);
+      if (Array.isArray(parsed)) {
+        cuentas = parsed;
+        hasStoredAccounts = true;
+      }
+    } catch {
+      localStorage.removeItem("clasificador_peajes_cuentas");
+    }
+  }
+  if (!hasStoredAccounts) {
+    try {
+      const response = await fetch("/api/cuentas");
+      if (response.ok) {
+        const result = await response.json();
+        if (Array.isArray(result.cuentas)) {
+          cuentas = result.cuentas;
+          localStorage.setItem(
+            "clasificador_peajes_cuentas",
+            JSON.stringify(cuentas),
+          );
+        }
+      }
+    } catch {
+      // La plantilla sigue disponible en el servidor y el CRUD sigue siendo local.
+    }
+  }
+}
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!pdfFiles.length && !telepeajeFiles.length) return;
@@ -112,6 +146,7 @@ form.addEventListener("submit", async (event) => {
   for (const file of telepeajeFiles) {
     formData.append("telepeajes", file);
   }
+  formData.append("cuentas", JSON.stringify(cuentas));
 
   submitButton.disabled = true;
   submitButton.classList.add("is-processing");
@@ -169,3 +204,4 @@ form.addEventListener("submit", async (event) => {
 });
 
 updateFileList();
+loadAccounts();

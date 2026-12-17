@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>Cuentas | PeajesCheck</title>
+    <link rel="stylesheet" href="/assets/styles.css">
+    <script src="/assets/cuentas.js" defer></script>
+  </head>
+  <body>
+    <main class="page accounts-page">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Clasificador de peajes, inicio">
+          <span class="brand-mark" aria-hidden="true">PC</span>
+          <span>PeajesCheck</span>
+        </a>
+        <nav class="topbar-nav" aria-label="Navegación principal">
+          <a class="nav-link" href="/">Procesar Excel</a>
+          <a class="nav-link active" href="/cuentas">Cuentas</a>
+        </nav>
+      </header>
+
+      <section class="accounts-card" aria-labelledby="accounts-title">
+        <div class="section-heading">
+          <div>
+            <p class="step-label">GESTIÓN DE CUENTAS</p>
+            <h1 id="accounts-title">Relación de vehículos y cuentas</h1>
+          </div>
+          <span id="accounts-count" class="file-type">0 cuentas</span>
+        </div>
+
+        <div class="accounts-toolbar">
+          <label class="search-label" for="accounts-search">
+            Buscar
+            <input id="accounts-search" class="search-input" type="search"
+              placeholder="Buscar por tarjeta, TAG, dominio, cuenta o chofer">
+          </label>
+          <div id="alphabet-index" class="alphabet-index" aria-label="Índice alfabético"></div>
+        </div>
+
+        <div id="account-form" class="accounts-editor">
+          <input id="account-index" type="hidden" value="">
+          <label>Tarjeta<input id="account-tarjeta" type="text"></label>
+          <label>TAG<input id="account-tag" type="text"></label>
+          <label>Dominio<input id="account-dominio" type="text"></label>
+          <label>Cuenta / CTA<input id="account-cuenta" type="text"></label>
+          <label>Chofer<input id="account-chofer" type="text"></label>
+          <label>Observaciones<input id="account-observaciones" type="text"></label>
+          <div class="accounts-editor-actions">
+            <button id="account-save" class="account-save" type="button">Agregar cuenta</button>
+            <button id="account-cancel" class="account-cancel" type="button" hidden>Cancelar</button>
+          </div>
+        </div>
+
+        <div class="accounts-results">
+          <span id="accounts-results-count">0 resultados</span>
+          <button id="reset-accounts-filter" class="account-action" type="button" hidden>Limpiar filtros</button>
+        </div>
+
+        <div class="accounts-table-wrap">
+          <table class="accounts-table">
+            <thead>
+              <tr>
+                <th>Tarjeta</th>
+                <th>TAG</th>
+                <th>Dominio</th>
+                <th>CTA</th>
+                <th>Chofer</th>
+                <th>Observaciones</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="accounts-list"></tbody>
+          </table>
+        </div>
+        <div id="accounts-status" class="status" role="status" aria-live="polite" hidden></div>
+      </section>
+
+      <footer class="footer">
+        <span>Clasificador de facturas de peajes</span>
+        <a class="nav-link" href="/">Volver al procesamiento</a>
+      </footer>
+    </main>
+  </body>
+</html>

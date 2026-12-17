@@ -1,15 +1,18 @@
 import argparse
 import os
+import json
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
 from flask import Flask, jsonify, request, send_file, send_from_directory
+from openpyxl import load_workbook
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
 from .configuracion import PLANTILLA_PREDETERMINADA
+from .libro_excel import LibroExcel
 from .main import Main
 from .utilidades import nombre_salida_mes_actual
 
@@ -39,9 +42,39 @@ def crear_app() -> Flask:
     def inicio():
         return send_from_directory(DIRECTORIO_PUBLICO, "index.html")
 
+    @app.get("/cuentas")
+    def cuentas():
+        return send_from_directory(DIRECTORIO_PUBLICO, "cuentas.html")
+
     @app.get("/assets/<path:nombre>")
     def recurso_estatico(nombre: str):
         return send_from_directory(DIRECTORIO_PUBLICO / "assets", nombre)
+
+    @app.get("/api/cuentas")
+    def listar_cuentas():
+        libro = load_workbook(PLANTILLA_PREDETERMINADA, data_only=True)
+        try:
+            cuentas = LibroExcel.listar_cuentas(libro)
+        finally:
+            libro.close()
+        return jsonify(cuentas=cuentas)
+
+    @app.post("/api/cuentas")
+    def validar_cuentas():
+        datos = request.get_json(silent=True)
+        cuentas = datos.get("cuentas") if isinstance(datos, dict) else None
+        if not isinstance(cuentas, list):
+            return jsonify(error="El cuerpo debe incluir una lista de cuentas."), 400
+        campos = ("tarjeta", "tag", "dominio", "cuenta", "chofer", "observaciones")
+        for indice, cuenta in enumerate(cuentas, start=1):
+            if not isinstance(cuenta, dict):
+                return jsonify(error=f"La cuenta {indice} no tiene un formato válido."), 400
+            if not (cuenta.get("tag") or cuenta.get("tarjeta")):
+                return jsonify(error=f"La cuenta {indice} debe tener tarjeta o TAG."), 400
+            for campo in campos:
+                if campo not in cuenta:
+                    cuenta[campo] = None
+        return jsonify(cuentas=cuentas)
 
     @app.post("/api/procesar")
     def procesar():
@@ -62,6 +95,21 @@ def crear_app() -> Flask:
             return jsonify(
                 error="Selecciona al menos un PDF o un reporte Excel de Telepeaje."
             ), 400
+
+        cuentas_json = request.form.get("cuentas")
+        cuentas = None
+        if cuentas_json:
+            try:
+                cuentas = json.loads(cuentas_json)
+            except json.JSONDecodeError:
+                return jsonify(error="Las cuentas recibidas desde la interfaz no son válidas."), 400
+            if not isinstance(cuentas, list):
+                return jsonify(error="Las cuentas recibidas desde la interfaz no son válidas."), 400
+            for indice, cuenta in enumerate(cuentas, start=1):
+                if not isinstance(cuenta, dict):
+                    return jsonify(error=f"La cuenta {indice} no tiene un formato válido."), 400
+                if not (cuenta.get("tag") or cuenta.get("tarjeta")):
+                    return jsonify(error=f"La cuenta {indice} debe tener tarjeta o TAG."), 400
 
         with TemporaryDirectory(prefix="clasificador-peajes-web-") as temporal:
             carpeta_temporal = Path(temporal)
@@ -119,6 +167,7 @@ def crear_app() -> Flask:
                 plantilla=str(PLANTILLA_PREDETERMINADA),
                 salida=str(ruta_salida),
                 telepeaje_xlsx=rutas_telepeaje or None,
+                cuentas=cuentas,
             )
             try:
                 resultado = Main.ejecutar(argumentos)

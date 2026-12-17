@@ -1,4 +1,5 @@
 import re
+from copy import copy
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_FLOOR, ROUND_HALF_UP
 from pathlib import Path
@@ -800,6 +801,81 @@ class LibroExcel:
                 ),
             )
         return cuentas
+
+    @staticmethod
+    def listar_cuentas(libro) -> list[dict[str, object]]:
+        if "CUENTAS" not in libro.sheetnames:
+            return []
+        hoja = libro["CUENTAS"]
+        encabezados = {
+            normalizar(hoja.cell(2, columna).value): columna
+            for columna in range(1, hoja.max_column + 1)
+        }
+
+        def obtener(fila: int, nombre: str) -> object:
+            columna = encabezados.get(nombre)
+            return hoja.cell(fila, columna).value if columna is not None else None
+
+        cuentas = []
+        for fila in range(3, hoja.max_row + 1):
+            tag = normalizar_tag(obtener(fila, "TAG"))
+            tarjeta = obtener(fila, "TARJETA")
+            if not tag:
+                tag = normalizar_tag(tarjeta)
+            if not tag:
+                continue
+            cuentas.append({
+                "tarjeta": tarjeta,
+                "tag": tag,
+                "dominio": obtener(fila, "DOMINIO"),
+                "cuenta": obtener(fila, "CTA"),
+                "chofer": obtener(fila, "CHOFER"),
+                "observaciones": obtener(fila, "OBSERVACIONES"),
+            })
+        return cuentas
+
+    @staticmethod
+    def reemplazar_cuentas(libro, cuentas: list[dict[str, object]]) -> None:
+        if "CUENTAS" not in libro.sheetnames:
+            hoja = libro.create_sheet("CUENTAS")
+        else:
+            hoja = libro["CUENTAS"]
+
+        encabezados = {
+            normalizar(hoja.cell(2, columna).value): columna
+            for columna in range(1, max(hoja.max_column, 6) + 1)
+        }
+        for columna, nombre in enumerate(
+            ("TARJETA", "TAG", "DOMINIO", "CTA", "CHOFER", "OBSERVACIONES"),
+            start=1,
+        ):
+            hoja.cell(2, columna).value = nombre
+
+        fila_plantilla = 3
+        estilos = [
+            (
+                copy(hoja.cell(fila_plantilla, columna)._style),
+                copy(hoja.cell(fila_plantilla, columna).number_format),
+            )
+            for columna in range(1, 7)
+        ]
+        hoja.delete_rows(3, max(0, hoja.max_row - 2))
+
+        for fila, cuenta in enumerate(cuentas, start=3):
+            tarjeta = cuenta.get("tarjeta")
+            valor_tag = cuenta.get("tag")
+            tag = normalizar_tag(valor_tag)
+            if not tag:
+                tag = normalizar_tag(tarjeta)
+            hoja.cell(fila, 1).value = tarjeta
+            hoja.cell(fila, 2).value = valor_tag or tag or tarjeta
+            hoja.cell(fila, 3).value = cuenta.get("dominio")
+            hoja.cell(fila, 4).value = cuenta.get("cuenta")
+            hoja.cell(fila, 5).value = cuenta.get("chofer")
+            hoja.cell(fila, 6).value = cuenta.get("observaciones")
+            for columna, (estilo, formato) in enumerate(estilos, start=1):
+                hoja.cell(fila, columna)._style = copy(estilo)
+                hoja.cell(fila, columna).number_format = formato
 
     @staticmethod
     def actualizar_resumen_cuentas(

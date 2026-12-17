@@ -723,3 +723,64 @@ class PlantillaIncluidaTest(unittest.TestCase):
             )
 
         self.assertEqual(respuesta.status_code, 200)
+
+    def test_cuentas_web_sustituyen_la_plantilla_en_el_excel(self) -> None:
+        libro = load_workbook(PLANTILLA_PREDETERMINADA)
+        try:
+            LibroExcel.reemplazar_cuentas(
+                libro,
+                [{
+                    "tarjeta": "123456",
+                    "tag": "094232",
+                    "dominio": "ZZ999ZZ",
+                    "cuenta": 777,
+                    "chofer": "Chofer prueba",
+                    "observaciones": "Observación prueba",
+                }],
+            )
+            cuentas = LibroExcel.cargar_cuentas(libro)
+            self.assertEqual(set(cuentas), {"094232"})
+            self.assertEqual(cuentas["094232"].dominio, "ZZ999ZZ")
+            self.assertEqual(cuentas["094232"].cuenta, 777)
+            self.assertEqual(cuentas["094232"].chofer, "Chofer prueba")
+        finally:
+            libro.close()
+
+    def test_la_interfaz_envia_cuentas_al_procesamiento(self) -> None:
+        app = crear_app()
+        app.testing = True
+
+        def simular_procesamiento(
+            argumentos: argparse.Namespace,
+        ) -> ResultadoProcesamiento:
+            self.assertEqual(argumentos.cuentas[0]["dominio"], "ZZ999ZZ")
+            salida = Path(argumentos.salida)
+            salida.write_bytes(b"excel de prueba")
+            return ResultadoProcesamiento(salida, 1, 0, ())
+
+        with patch(
+            "back.servidor_web.Main.ejecutar",
+            side_effect=simular_procesamiento,
+        ):
+            respuesta = app.test_client().post(
+                "/api/procesar",
+                data={
+                    "pdfs": (BytesIO(b"%PDF-1.7\n"), "factura.pdf"),
+                    "cuentas": '[{"tarjeta":"123456","tag":"094232","dominio":"ZZ999ZZ","cuenta":777,"chofer":null,"observaciones":null}]',
+                },
+                content_type="multipart/form-data",
+            )
+
+        self.assertEqual(respuesta.status_code, 200)
+
+    def test_la_interfaz_tiene_pagina_separada_de_cuentas(self) -> None:
+        app = crear_app()
+        app.testing = True
+
+        respuesta = app.test_client().get("/cuentas")
+
+        self.assertEqual(respuesta.status_code, 200)
+        html = respuesta.get_data(as_text=True)
+        self.assertIn("Relación de vehículos y cuentas", html)
+        self.assertIn("accounts-search", html)
+        self.assertIn("alphabet-index", html)
