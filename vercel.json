@@ -5,5 +5,11 @@
       "maxDuration": 300,
       "includeFiles": "FORMATO PLANILLA LIQUIDACION.xlsx"
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/cuentas",
+      "destination": "/cuentas.html"
+    }
+  ]
 }
