@@ -1,0 +1,5 @@
+# The site's static frontend lives in public/. Without this setting Netlify
+# publishes the repository root, which has no index.html, so every page
+# returned "Page not found".
+[build]
+  publish = "public"
